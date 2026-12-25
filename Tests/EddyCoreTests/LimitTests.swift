@@ -59,6 +59,8 @@ private let now = Date(timeIntervalSince1970: 1_798_200_000)
     #expect(y.kinds.first?.value == .websites && y.kinds.first?.share == 1)
     let lens = Dictionary(uniqueKeysWithValues: y.lenses.map { ($0.value, $0.count) })
     #expect(lens[.designer] == 2 && lens[.shipper] == 2 && lens[.explorer] == 1)
+    let shown = [day(12, 14), day(12, 15), day(12, 31), day(1, 1, 2027), day(1, 15, 2027), day(1, 16, 2027), day(7, 1, 2027)].map { Yearbook.inSeason($0) }
+    #expect(shown == [false, true, true, true, true, false, false])
     #expect(Yearbook.current(day(1, 5, 2027)) == 2026 && Yearbook.current(day(2, 5, 2027)) == 2027)
     #expect(Yearbook(2020, entries: entries, prompts: prompts, sessions: [:]).models.isEmpty)
 }

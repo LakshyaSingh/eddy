@@ -10,7 +10,7 @@ struct RootView: View {
         NavigationSplitView {
             List(selection: Binding(get: { app.page }, set: { if let p = $0 { app.go(to: p) } })) {
                 Section {
-                    ForEach(Page.allCases.filter { !Page.library.contains($0) }) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    ForEach(app.pages.filter { !Page.library.contains($0) }) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }
                 Section("Library") {
                     ForEach(Page.library) { Label($0.title, systemImage: $0.symbol).tag($0) }

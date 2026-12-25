@@ -127,6 +127,12 @@ public struct Yearbook: Sendable {
         return c.month == 1 ? c.year! - 1 : c.year!
     }
 
+    /// Whether it is time to look back: from December 15 through January 15.
+    public static func inSeason(_ now: Date = .now, calendar: Calendar = .current) -> Bool {
+        let c = calendar.dateComponents([.month, .day], from: now)
+        return c.month == 12 && c.day! >= 15 || c.month == 1 && c.day! <= 15
+    }
+
     public init(_ year: Int, entries all: [Entry], prompts everything: [Prompt], sessions known: [String: Session], calendar: Calendar = .current) {
         self.year = year
         let start = calendar.date(from: DateComponents(year: year))!, end = calendar.date(from: DateComponents(year: year + 1))!

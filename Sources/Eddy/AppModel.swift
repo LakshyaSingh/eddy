@@ -87,6 +87,9 @@ struct Snapshot {
 @MainActor @Observable
 final class AppModel {
     var page = Page.overview
+    /// Every page there is right now. The year comes only when it ends.
+    private(set) var pages = AppModel.openPages
+    private static var openPages: [Page] { Page.allCases.filter { $0 != .year || Yearbook.inSeason() } }
     var span = Span(rawValue: UserDefaults.standard.string(forKey: "span") ?? "") ?? .month {
         didSet { UserDefaults.standard.set(span.rawValue, forKey: "span"); day = nil; rebuild() }
     }
@@ -217,6 +220,8 @@ final class AppModel {
         loading = false
         modelColors = assignColors()
         if !spans.contains(span) { span = .year }
+        if pages != Self.openPages { pages = Self.openPages }
+        if !pages.contains(page) { page = .overview }
         rebuild(animated: false)
     }
 

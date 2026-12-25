@@ -206,14 +206,15 @@ private struct Running: View {
     let run: Studio.Run
     var body: some View {
         VStack(spacing: 0) {
-            if still { Glyph(name: "wand.and.sparkles", size: 96).padding(.vertical, 36) } else { Forge(lines: run.sample).frame(height: 320) }
+            if still { Glyph(name: "wand.and.sparkles", size: 96).padding(.vertical, 36) } else { Forge(lines: run.sample, broken: run.stopped).frame(height: 320) }
             VStack(spacing: 8) {
-                Text("Building your skills").font(.system(size: 26, weight: .bold)).tracking(-0.6).foregroundStyle(Theme.ink)
-                Text("\(run.assistant.name) is reading \(Format.plural(run.prompts, "prompt")). You can leave this page.").font(.system(size: 14)).foregroundStyle(Theme.quiet)
+                Text(run.stopped ? "Stopped" : "Building your skills").contentTransition(.opacity).font(.system(size: 26, weight: .bold)).tracking(-0.6).foregroundStyle(Theme.ink)
+                Text(run.stopped ? "Your skills are as they were." : "\(run.assistant.name) is reading \(Format.plural(run.prompts, "prompt")). You can leave this page.").contentTransition(.opacity).font(.system(size: 14)).foregroundStyle(Theme.quiet)
                 HStack(spacing: 14) {
                     Text(run.began, style: .timer).monospacedDigit().foregroundStyle(Theme.quiet).accessibilityLabel("Time so far")
-                    Button("Stop") { studio.stop() }.buttonStyle(.glass)
+                    Button("Stop") { studio.stop(pause: still ? 0 : ForgeView.fall - 0.15) }.buttonStyle(.glass)
                 }
+                .opacity(run.stopped ? 0 : 1).disabled(run.stopped)
                 .font(.system(size: 13)).padding(.top, 6)
             }
             .padding(.bottom, 26)

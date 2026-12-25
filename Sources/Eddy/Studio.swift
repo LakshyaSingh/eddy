@@ -55,7 +55,7 @@ final class Studio {
         didSet { UserDefaults.standard.set(excluded.sorted(), forKey: "excludedProjects") }
     }
 
-    struct Run { let assistant: Assistant; let prompts: Int; let sample: [String]; let began = Date.now }
+    struct Run { let assistant: Assistant; let prompts: Int; let sample: [String]; let began = Date.now; var stopped = false }
     private(set) var run: Run?
     private var job: Task<Void, Never>?
     var problem: String?
@@ -232,10 +232,16 @@ final class Studio {
     }
 
     /// The page goes back at once. The AI's tool may need a few seconds to quit and clean up, which nobody has to wait for.
-    func stop() {
+    /// - Parameter pause: how long the page stays to show it falling apart. The work itself ends at once.
+    func stop(pause: Double) {
         job?.cancel()
         job = nil
-        withAnimation(Motion.settle) { run = nil }
+        guard pause > 0, let began = run?.began else { return withAnimation(Motion.settle) { run = nil } }
+        withAnimation(.smooth(duration: 0.25)) { run?.stopped = true }
+        Task {
+            try? await Task.sleep(for: .seconds(pause))
+            if run?.began == began { withAnimation(Motion.settle) { run = nil } }
+        }
     }
 
     // MARK: Keeping

@@ -6,8 +6,10 @@ import SwiftUI
 /// without keeping Eddy busy.
 struct Forge: NSViewRepresentable {
     let lines: [String]
+    /// Turns true when the work is stopped, and everything falls apart.
+    var broken = false
     func makeNSView(context: Context) -> ForgeView { ForgeView(lines: lines) }
-    func updateNSView(_ view: ForgeView, context: Context) {}
+    func updateNSView(_ view: ForgeView, context: Context) { if broken { view.shatter() } }
 }
 
 final class ForgeView: NSView {
@@ -15,6 +17,8 @@ final class ForgeView: NSView {
     private struct Round { let symbol: String, lines: [String] }
     private let rounds: [Round]
     private var round = 0, next: Task<Void, Never>?, drawn = CGSize.zero
+    /// What is on screen, for when it breaks.
+    private var pieces: [CALayer] = [], texts: [CATextLayer] = [], work = CALayer(), mark: CGImage?, began = 0.0, broken = false
 
     // One round, in seconds.
     private static let count = 10, pace = 0.72, read = 1.35, flight = 0.95, spread = 0.35, melting = 0.8
@@ -58,6 +62,7 @@ final class ForgeView: NSView {
     }
 
     private func play() {
+        guard !broken else { return }
         next?.cancel()
         guard let window, bounds.width > 300 else { return }
         drawn = bounds.size
@@ -97,9 +102,10 @@ final class ForgeView: NSView {
     }
 
     private func build(_ now: Round, _ melt: Melt, _ icon: CGImage, in root: CALayer, from start: Double, _ scale: CGFloat) {
+        (pieces, texts, mark, began) = ([], [], icon, start)
         let middle = CGPoint(x: bounds.midX, y: bounds.midY), side = Self.side, half = side / 2
         let (built, solid, tile, leave, end) = (Self.built, Self.solid, Self.tile, Self.leave, Self.end)
-        let accent = NSColor(Theme.accent), light = accent.blended(withFraction: 0.24, of: .white) ?? accent, ink = NSColor(Theme.ink)
+        let accent = NSColor(Theme.accent), light = accent.blended(withFraction: 0.24, of: .white) ?? accent, ink = NSColor(cgColor: NSColor(Theme.ink).cgColor) ?? .labelColor
 
         let glow = CAGradientLayer()
         glow.type = .radial
@@ -111,7 +117,7 @@ final class ForgeView: NSView {
         root.addSublayer(glow)
 
         // Everything that is built sits in here, so it leaves as one.
-        let work = CALayer()
+        work = CALayer()
         work.frame = CGRect(x: middle.x - half, y: middle.y - half, width: side, height: side)
         work.add(keys("transform.scale", [1, 1, 0.82], at: [0, leave, end], start, .easeIn), forKey: nil)
         work.add(keys("transform.translation.y", [0, 0, 70], at: [0, leave, end], start, .easeIn), forKey: nil)
@@ -199,6 +205,7 @@ final class ForgeView: NSView {
             text.add(keys("opacity", [0, 0.95, 0.95, 0], at: [t, t + 0.4, go, go + Self.spread], start, .easeInEaseOut), forKey: nil)
             text.add(keys("transform.translation.y", [-8, 0], at: [t, t + 0.5], start, .easeOut), forKey: nil)
             root.addSublayer(text)
+            texts.append(text)
             letters.append((0..<12).map { CGPoint(x: at.x + width * ((Double($0) + 0.5) / 12 - 0.5), y: at.y) })
         }
         root.addSublayer(work)
@@ -233,7 +240,173 @@ final class ForgeView: NSView {
             piece.add(keys("transform.scale", [0.3, 0.75, 0.75, 1.3, 1], at: [go, go + 0.25, land - 0.2, land, land + 0.24], start, .easeInEaseOut), forKey: nil)
             piece.add(keys("transform.rotation.z", [.random(in: -3...3), 0], at: [go, land - 0.05], start, .easeOut), forKey: nil)
             root.addSublayer(piece)
+            pieces.append(piece)
         }
+    }
+
+    // MARK: Falling apart
+
+    /// From Stop until the last piece is gone, in seconds.
+    static let fall = 1.4
+    /// Everything draws together for this long before it breaks.
+    private static let squeeze = 0.15
+
+    /// Breaks whatever is on screen, just as it is at that moment: pieces in the air, a half-built icon or a finished one.
+    /// The break runs outward from the middle, and the pieces are thrown up, tumble and fall as dust.
+    func shatter() {
+        guard !broken, let root = layer else { return }
+        broken = true
+        next?.cancel()
+        let now = CACurrentMediaTime(), t = now - began, scale = window?.backingScaleFactor ?? 2
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        // The pieces fall through the whole card, behind the words.
+        root.masksToBounds = false
+
+        var bits: [CALayer] = []
+        if t < Self.tile {
+            for piece in pieces {
+                // A new layer each time: one that is taken out and put back at once can lose its new motion.
+                let bit = CALayer()
+                bit.bounds = piece.bounds
+                bit.cornerRadius = piece.cornerRadius
+                bit.cornerCurve = piece.cornerCurve
+                bit.backgroundColor = piece.backgroundColor
+                bit.position = piece.position
+                if t < Self.built {
+                    guard let p = piece.presentation(), p.opacity > 0.05 else { continue }
+                    bit.position = p.position
+                    bit.transform = p.transform
+                }
+                bits.append(bit)
+            }
+        } else {
+            bits = tiles(scale)
+        }
+        let letters = texts.flatMap { self.letters(of: $0, scale) }
+        root.sublayers?.forEach { $0.removeFromSuperlayer() }
+
+        // A little below the middle, so most of it goes up first.
+        let hit = CGPoint(x: bounds.midX, y: bounds.midY - 24)
+        // As strong as there is something to break.
+        let force = min(1, Double(bits.count) / 50)
+        if force > 0.2 { effectiveAppearance.performAsCurrentDrawingAppearance { blast(at: hit, in: root, force, now) } }
+        for l in letters { root.addSublayer(l); toss(l, from: hit, power: 0.4, now) }
+        for b in bits { root.addSublayer(b); toss(b, from: hit, power: 1, now) }
+    }
+
+    /// The finished tile, cut into squares.
+    private func tiles(_ scale: CGFloat) -> [CALayer] {
+        guard let p = work.presentation(), p.opacity > 0.05, let mark else { return [] }
+        let size = Self.finished, across = 14, n = Int(size * scale), step = size / Double(across)
+        guard let c = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+        c.scaleBy(x: scale, y: scale)
+        c.addPath(Path(roundedRect: CGRect(x: 0, y: 0, width: size, height: size), cornerRadius: size * 0.26, style: .continuous).cgPath)
+        c.clip()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let accent = NSColor(Theme.accent), light = accent.blended(withFraction: 0.24, of: .white) ?? accent
+            guard let shade = CGGradient(colorsSpace: nil, colors: [accent.cgColor, light.cgColor] as CFArray, locations: nil) else { return }
+            c.drawLinearGradient(shade, start: .zero, end: CGPoint(x: 0, y: size), options: [])
+        }
+        c.draw(mark, in: CGRect(x: (size - Self.side / 2) / 2, y: (size - Self.side / 2) / 2, width: Self.side / 2, height: Self.side / 2))
+        guard let whole = c.makeImage() else { return [] }
+        let zoom = p.transform.m11, middle = CGPoint(x: p.position.x + p.transform.m41, y: p.position.y + p.transform.m42)
+        return (0..<across * across).compactMap { i in
+            let x = Double(i % across), y = Double(i / across), px = step * scale
+            guard let part = whole.cropping(to: CGRect(x: x * px, y: Double(n) - (y + 1) * px, width: px, height: px)) else { return nil }
+            let l = CALayer()
+            l.contents = part
+            l.bounds = CGRect(x: 0, y: 0, width: step, height: step)
+            l.cornerRadius = 2
+            l.masksToBounds = true
+            l.position = CGPoint(x: middle.x + ((x + 0.5) * step - size / 2) * zoom, y: middle.y + ((y + 0.5) * step - size / 2) * zoom)
+            l.transform = CATransform3DMakeScale(zoom, zoom, 1)
+            return l
+        }
+    }
+
+    /// A sentence that can be read right now, as single letters in the same places.
+    private func letters(of text: CATextLayer, _ scale: CGFloat) -> [CALayer] {
+        guard let p = text.presentation(), p.opacity > 0.05, let words = text.string as? NSAttributedString else { return [] }
+        let line = CTLineCreateWithAttributedString(words), plain = words.string as NSString
+        let left = p.position.x - text.bounds.width / 2, y = p.position.y + p.transform.m42
+        var out: [CALayer] = [], i = 0
+        while i < plain.length {
+            let range = plain.rangeOfComposedCharacterSequence(at: i)
+            i = NSMaxRange(range)
+            let x = CTLineGetOffsetForStringIndex(line, range.location, nil), end = CTLineGetOffsetForStringIndex(line, i, nil)
+            guard end <= text.bounds.width else { break }
+            guard plain.substring(with: range) != " " else { continue }
+            let l = CATextLayer()
+            l.string = words.attributedSubstring(from: range)
+            l.contentsScale = scale
+            // Room on both sides, so no letter loses its edges while it turns.
+            l.alignmentMode = .center
+            l.bounds = CGRect(x: 0, y: 0, width: end - x + 6, height: text.bounds.height)
+            l.position = CGPoint(x: left + (x + end) / 2, y: y)
+            l.opacity = p.opacity
+            out.append(l)
+        }
+        return out
+    }
+
+    /// The flash and the ring that go out from the break.
+    private func blast(at hit: CGPoint, in root: CALayer, _ force: Double, _ now: Double) {
+        let accent = NSColor(Theme.accent), go = Self.squeeze
+        let glow = CAGradientLayer()
+        glow.type = .radial
+        glow.colors = [accent.withAlphaComponent(0.4).cgColor, accent.withAlphaComponent(0).cgColor]
+        glow.startPoint = CGPoint(x: 0.5, y: 0.5)
+        glow.endPoint = CGPoint(x: 1, y: 1)
+        glow.frame = CGRect(x: hit.x - 190, y: hit.y - 190, width: 380, height: 380)
+        glow.opacity = 0
+        glow.add(keys("opacity", [0.5 * force, force, 0], at: [0, go, go + 0.5], now, .easeOut), forKey: nil)
+        glow.add(keys("transform.scale", [0.8, 0.7, 1.25], at: [0, go, go + 0.5], now, .easeOut), forKey: nil)
+        root.addSublayer(glow)
+        let ring = CAShapeLayer()
+        ring.frame = CGRect(x: hit.x - 60, y: hit.y - 60, width: 120, height: 120)
+        ring.path = CGPath(ellipseIn: CGRect(x: 0, y: 0, width: 120, height: 120), transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = accent.cgColor
+        ring.lineWidth = 2
+        ring.opacity = 0
+        ring.add(keys("transform.scale", [0.4, 1.4 + 1.5 * force], at: [go, go + 0.6], now, .easeOut), forKey: nil)
+        ring.add(keys("opacity", [0, 0.5 * force, 0], at: [go - 0.01, go, go + 0.6], now), forKey: nil)
+        root.addSublayer(ring)
+    }
+
+    /// Throws one piece away from the break: pulled in first, then out with a push, some drag and its own weight.
+    private func toss(_ l: CALayer, from hit: CGPoint, power: Double, _ now: Double) {
+        let at = l.position, dx = at.x - hit.x, dy = at.y - hit.y, far = max(1, hypot(dx, dy))
+        // The break reaches what is farther away later.
+        let go = Self.squeeze + min(0.24, far / 1900), steps = 24, long = Self.fall - go
+        let push = power * (150 + 520 * exp(-far / 240)) * .random(in: 0.65...1.3), aim = atan2(dy, dx) + .random(in: -0.35...0.35)
+        let vx = cos(aim) * push, vy = sin(aim) * push + power * .random(in: 90...310), drag = 1.2, weight = 1600.0
+        let pull = min(9, far * 0.09), start = CGPoint(x: at.x - dx / far * pull, y: at.y - dy / far * pull)
+        var places = [at, start, start], times = [0, Self.squeeze * 0.8, go]
+        for i in 1...steps {
+            let s = long * Double(i) / Double(steps), slow = (1 - exp(-drag * s)) / drag
+            places.append(CGPoint(x: start.x + vx * slow, y: start.y + (vy + weight / drag) * slow - weight * s / drag))
+            times.append(go + s)
+        }
+        let move = CAKeyframeAnimation(keyPath: "position")
+        move.values = places.map { NSValue(point: $0) }
+        move.keyTimes = times.map { NSNumber(value: $0 / Self.fall) }
+        move.beginTime = now
+        move.duration = Self.fall
+        move.fillMode = .both
+        move.isRemovedOnCompletion = false
+        l.add(move, forKey: nil)
+
+        let size = l.value(forKeyPath: "transform.scale") as? Double ?? 1, turned = l.value(forKeyPath: "transform.rotation.z") as? Double ?? 0, end = Self.fall
+        let spin = Double.random(in: 2.5...7) * (vx < 0 ? 1 : -1) * (power < 1 ? 0.45 : 1)
+        l.add(keys("transform.rotation.z", [turned, turned + spin], at: [go, end], now), forKey: nil)
+        // Turning over as well makes it look like a flake and not a sticker.
+        l.add(keys("transform.rotation.x", [0, .random(in: 3...8)], at: [go, end], now), forKey: nil)
+        l.add(keys("transform.scale", [size, size, size * 0.4], at: [0, go + long * 0.25, end], now), forKey: nil)
+        l.add(keys("opacity", [Double(l.opacity), Double(l.opacity), 0], at: [0, go + long * .random(in: 0.35...0.6), end - .random(in: 0...0.15)], now), forKey: nil)
+        l.opacity = 0
     }
 
     /// Values at moments in seconds, holding the first before and the last after.

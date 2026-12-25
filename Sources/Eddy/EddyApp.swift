@@ -52,7 +52,8 @@ struct EddyApp: App {
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { Task { await model.refresh() } }.keyboardShortcut("r")
                 Divider()
-                ForEach(Array(Page.allCases.enumerated()), id: \.element) { i, page in
+                // Numbers stay with their page while the year is away.
+                ForEach(Array(Page.allCases.enumerated()).filter { model.pages.contains($0.element) }, id: \.element) { i, page in
                     let button = Button(page.title) { model.go(to: page) }
                     if i < 9 { button.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) } else { button }
                 }
