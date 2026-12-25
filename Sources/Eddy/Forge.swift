@@ -464,11 +464,13 @@ private struct Melt: @unchecked Sendable {
 
         let count = 40
         frames = (0..<count).compactMap { f in
-            let t = Double(f) / Double(count - 1), bump = sin(t * .pi), mix = t * t * (3 - 2 * t)
-            let reach = bump * 4.5 * scale
+            let t = Double(f) / Double(count - 1), bump = sin(t * .pi)
+            // The icon takes over early, so the steps of the squares do not linger as a wavy edge.
+            let q = min(1, t * 1.7), mix = q * q * (3 - 2 * q)
+            let reach = bump * 5.5 * scale
             let a = Self.blur(squares, n, reach), b = Self.blur(target, n, reach)
-            // Softer at both ends, where the edges are the real ones.
-            let middle = 127 - 22 * bump, soft = 14 + 100 * (1 - bump)
+            // The more it is blurred, the harder the cut, so the edge stays about a pixel wide throughout.
+            let middle = 127 - 22 * bump, soft = min(127, 130 / max(reach, 0.01))
             var pixels = [UInt8](repeating: 0, count: n * n * 4)
             for i in 0..<n * n where a[i] | b[i] != 0 {
                 let v = Double(a[i]) * (1 - mix) + Double(b[i]) * mix
