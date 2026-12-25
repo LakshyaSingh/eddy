@@ -16,10 +16,10 @@ struct ModelsPage: View {
         PageScroll {
             Group {
                 if let one {
-                    Headline(lead: "\(Pricing.displayName(one.id)).", model: one.id,
+                    Headline(lead: "\(Pricing.displayName(one.id)).",
                              rest: "\(Format.money(one.totals.cost)) of inference over \(Format.plural(one.totals.requests, "request")) \(app.periodPhrase).")
                 } else if let top = models.first {
-                    Headline(lead: "\(Pricing.displayName(top.id)) is your favorite.", model: top.id,
+                    Headline(lead: "\(Pricing.displayName(top.id)) is your favorite.",
                              rest: "It answered \(Format.count(top.totals.requests)) of \(Format.count(s.totals.requests)) requests \(app.periodPhrase).")
                 } else {
                     Headline(lead: "No models.", rest: "Nothing ran \(app.periodPhrase).")

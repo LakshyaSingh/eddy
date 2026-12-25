@@ -96,19 +96,10 @@ extension Metric {
 /// The two-tone statement that opens each page.
 struct Headline: View {
     let lead: String
-    /// The model the headline is about, to show its maker's logo in front.
-    var model: String?
     let rest: String
-    @Environment(AppModel.self) private var app
-
-    /// Set inside the line, so it wraps along with the words.
-    private var logo: Text {
-        guard let model, let brand = Brand(model) else { return Text("") }
-        return Text("\(Text(Image(nsImage: brand.image(36))).baselineOffset(-3).foregroundStyle(app.color(model))) ").accessibilityLabel("")
-    }
 
     var body: some View {
-        Text("\(logo)\(Text(lead).foregroundStyle(Theme.ink)) \(Text(rest).foregroundStyle(Theme.quiet))")
+        Text("\(Text(lead).foregroundStyle(Theme.ink)) \(Text(rest).foregroundStyle(Theme.quiet))")
             .font(.system(size: 44, weight: .bold))
             .tracking(-1.1)
             .lineSpacing(1)
