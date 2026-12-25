@@ -1,0 +1,139 @@
+import SwiftUI
+import EddyCore
+import UserNotifications
+import WidgetKit
+
+/// What is left of each plan. Kept in a file, so the widget and the check that runs while Eddy is closed share it.
+@MainActor @Observable
+final class Meter {
+    private(set) var board = LimitBoard.load()
+    private(set) var checking = false
+    private(set) var checked = Date.distantPast
+    /// Why a switch did not stay on.
+    private(set) var problem: String?
+
+    func run() async {
+        // Eddy may have moved since the check was turned on.
+        if watches, !Watch.isCurrent { setWatches(true) }
+        while !Task.isCancelled {
+            if checked == .distantPast || NSApp.occlusionState.contains(.visible) && checked.distance(to: .now) > 290 { await refresh() }
+            try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))
+        }
+    }
+
+    func refresh() async {
+        guard !checking else { return }
+        checking = true
+        let new = await Self.check()
+        withAnimation(Motion.settle) { board = new }
+        checked = .now
+        checking = false
+    }
+
+    /// Reads the limits, saves them, and brings the notifications and widgets in line. The background check is only this.
+    static func check() async -> LimitBoard {
+        let old = LimitBoard.load(), new = await LimitBoard.read(previous: old)
+        try? new.save()
+        await Alerts.schedule(new)
+        if new != old { WidgetCenter.shared.reloadAllTimelines() }
+        return new
+    }
+
+    // MARK: While Eddy is closed
+
+    private(set) var watches = Watch.on
+
+    func setWatches(_ on: Bool) {
+        problem = nil
+        do { try Watch.set(on) } catch { problem = "macOS did not allow the background check. Look for Eddy under System Settings > General > Login Items & Extensions." }
+        watches = Watch.on
+        // Without the check a notification could be missing while Eddy is closed, so the two go together.
+        if !on { setNotifies(false) }
+    }
+
+    // MARK: Notifications
+
+    private(set) var notifies = Alerts.on
+
+    func setNotifies(_ on: Bool) {
+        problem = nil
+        guard on else { Alerts.on = false; notifies = false; Task { await Alerts.schedule(board) }; return }
+        Task {
+            guard (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) == true else {
+                problem = "Notifications are off for Eddy. Turn them on in System Settings > Notifications."
+                return
+            }
+            Alerts.on = true
+            notifies = true
+            // Usage has to be known at the time, also when Eddy is closed.
+            if !watches { setWatches(true) }
+            await Alerts.schedule(board)
+        }
+    }
+}
+
+/// The check that runs while Eddy is closed: a job file that has macOS start Eddy with --watch every 15 minutes.
+/// The newer way, SMAppService, ties a job to one exact build unless the app has a paid signature, so it would stop at every update.
+enum Watch {
+    private static let label = (Bundle.main.bundleIdentifier ?? "local.eddy.usage") + ".watch"
+    private static let file = URL.libraryDirectory.appending(path: "LaunchAgents/\(label).plist")
+
+    static var on: Bool { FileManager.default.fileExists(atPath: file.path) }
+    static var isCurrent: Bool {
+        let job = (try? PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil)) as? [String: Any]
+        return (job?["ProgramArguments"] as? [String])?.first == Bundle.main.executablePath
+    }
+
+    static func set(_ on: Bool) throws {
+        let domain = "gui/\(getuid())"
+        // Fails when there is no such job yet, which is fine.
+        try? launchctl("bootout", "\(domain)/\(label)")
+        guard on, let program = Bundle.main.executablePath else {
+            if Self.on { try FileManager.default.removeItem(at: file) }
+            return
+        }
+        let job: [String: Any] = ["Label": label, "ProgramArguments": [program, "--watch"], "StartInterval": 900, "RunAtLoad": true, "ProcessType": "Background",
+                                  "AssociatedBundleIdentifiers": [Bundle.main.bundleIdentifier ?? ""]]
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: file, options: .atomic)
+        do { try launchctl("bootstrap", domain, file.path) } catch { try? FileManager.default.removeItem(at: file); throw error }
+    }
+
+    private static func launchctl(_ arguments: String...) throws {
+        let p = Process()
+        p.executableURL = URL(filePath: "/bin/launchctl")
+        p.arguments = arguments
+        p.standardError = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        if p.terminationStatus != 0 { throw CocoaError(.executableLoad) }
+    }
+}
+
+/// Tells you when a limit you had nearly used up starts over. macOS delivers it at the set time, whether Eddy is open or not.
+enum Alerts {
+    static var on: Bool {
+        get { UserDefaults.standard.bool(forKey: "notifiesOnReset") }
+        set { UserDefaults.standard.set(newValue, forKey: "notifiesOnReset") }
+    }
+
+    static func schedule(_ board: LimitBoard) async {
+        let center = UNUserNotificationCenter.current()
+        let planned = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix("reset-") }
+        let due = on ? board.waiting() : []
+        center.removePendingNotificationRequests(withIdentifiers: planned.filter { id in !due.contains { self.id($0) == id } })
+        for d in due {
+            guard let reset = d.limit.resets else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = "\(d.agent.name) is ready again"
+            content.body = "Your \(d.limit.name.prefix(1).lowercased() + d.limit.name.dropFirst()) limit just reset. You had used \(Format.percent(d.limit.used)) of it."
+            content.sound = .default
+            // A few seconds late rather than early.
+            try? await center.add(UNNotificationRequest(identifier: id(d), content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, Date.now.distance(to: reset) + 5), repeats: false)))
+        }
+    }
+
+    private static func id(_ d: (agent: Agent, limit: Limit)) -> String { "reset-\(d.agent.rawValue)-\(d.limit.name)" }
+}
