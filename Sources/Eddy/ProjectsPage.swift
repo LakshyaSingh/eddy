@@ -253,7 +253,7 @@ private struct SessionList: View {
             CardTitle("Sessions", "Most expensive first")
             LazyVStack(spacing: 0) {
                 ForEach(shown) { s in
-                    HStack(spacing: 12) {
+                    Button { app.openSession = s.id } label: { HoverRow { HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(app.library.sessions[s.id]?.title ?? "Untitled session").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1)
                             Text("\(app.library.sessions[s.id]?.agent.name ?? "Agent"), \(s.last.formatted(.dateTime.month(.abbreviated).day())), \(Format.plural(s.totals.turns, "turn"))")
@@ -263,11 +263,12 @@ private struct SessionList: View {
                         Text(Format.count(s.totals.tokens.total)).foregroundStyle(Theme.quiet).help("Tokens")
                         Text(s.totals.tokens.total == 0 ? "Not logged" : Format.money(s.totals.cost)).foregroundStyle(Theme.ink).frame(width: 74, alignment: .trailing)
                     }
-                    .font(.system(size: 13)).monospacedDigit()
-                    .padding(.vertical, 9)
-                    if s.id != shown.last?.id { Theme.hairline.frame(height: 1) }
+                    .font(.system(size: 13)).monospacedDigit() } }
+                    .buttonStyle(PressStyle(scale: 0.99))
+                    if s.id != shown.last?.id { Theme.hairline.frame(height: 1).padding(.horizontal, 12) }
                 }
             }
+            .padding(.horizontal, -12)
             if sessions.count > 8 {
                 Button(all ? "Show fewer" : "Show all \(sessions.count)") { all.toggle() }.buttonStyle(.plain).foregroundStyle(Theme.accent).font(.system(size: 13))
             }

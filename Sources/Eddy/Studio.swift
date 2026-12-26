@@ -139,6 +139,28 @@ final class Studio {
         }.value
     }
 
+    /// Reads the prompts alone, for the Sessions page.
+    func loadPrompts(_ app: AppModel) async { await readPrompts(app); if !promptsRead { promptsRead = true } }
+    private(set) var promptsRead = false
+
+    func prompts(in session: String) -> [Prompt] { all.filter { $0.session == session } }
+
+    /// The sessions in which you typed this, each with the words around the latest place.
+    func search(_ words: String) async -> [String: String] {
+        let all = all
+        return await Task.detached(priority: .userInitiated) {
+            var found: [String: String] = [:]
+            for p in all.reversed() where found[p.session] == nil {
+                guard let r = p.text.range(of: words, options: [.caseInsensitive, .diacriticInsensitive]) else { continue }
+                let from = p.text.index(r.lowerBound, offsetBy: -40, limitedBy: p.text.startIndex) ?? p.text.startIndex
+                let to = p.text.index(r.upperBound, offsetBy: 80, limitedBy: p.text.endIndex) ?? p.text.endIndex
+                let flat = p.text[from..<to].split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                found[p.session] = (from > p.text.startIndex ? "…" : "") + flat + (to < p.text.endIndex ? "…" : "")
+            }
+            return found
+        }.value
+    }
+
     private func shown(_ app: AppModel) -> [Prompt] {
         let period = app.snapshot.interval, hidden = app.hidden
         return all.filter { $0.time >= period.start && $0.time < period.end && !hidden.contains($0.agent) }

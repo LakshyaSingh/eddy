@@ -46,7 +46,12 @@ func parseTime(_ s: String?) -> Double? {
     t.tm_min = Int32(n(14, 2))
     t.tm_sec = Int32(n(17, 2))
     let fraction = u.count >= 23 && u[19] == 46 ? Double(n(20, 3)) / 1000 : 0
-    return Double(timegm(&t)) + fraction
+    // Nearly all are UTC. A few logs write the zone out: `+02:00`.
+    var zone = 0.0
+    if u.count >= 25, u[u.count - 3] == 58, u[u.count - 6] == 43 || u[u.count - 6] == 45 {
+        zone = Double(n(u.count - 5, 2) * 3600 + n(u.count - 2, 2) * 60) * (u[u.count - 6] == 45 ? -1 : 1)
+    }
+    return Double(timegm(&t)) + fraction - zone
 }
 
 func snippet(_ text: String) -> String {
@@ -61,7 +66,9 @@ enum ClaudeReader {
         var index: [String: Int] = [:]
         for (i, e) in r.entries.enumerated() { index[e.id] = i }
 
+        let wantsStart = !r.isSubagent
         r.offset = Lines.forEach(in: data, from: r.offset) { line in
+            if wantsStart, r.start?.closed != true { ClaudeStart.read(line, into: &r) }
             if line.contains("\"type\":\"assistant\"") {
                 if let d = line.json, d["type"] as? String == "assistant" { assistant(d, &r, &index) }
             } else if line.contains("\"type\":\"user\"") {
@@ -88,6 +95,11 @@ enum ClaudeReader {
               let id = m["id"] as? String, let time = parseTime(d["timestamp"] as? String) else { return }
         let cwd = d["cwd"] as? String
         if r.cwd == nil { r.cwd = cwd }
+        for b in m["content"] as? [[String: Any]] ?? [] {
+            guard let name = b["name"] as? String else { continue }
+            if name == "Skill", let skill = (b["input"] as? [String: Any])?["skill"] as? String { use("skill:" + skill, time, &r) }
+            if let server = ClaudeStart.server(name) { use("server:" + server, time, &r) }
+        }
 
         let writes = int(u["cache_creation_input_tokens"])
         let long = int((u["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"])
@@ -100,11 +112,13 @@ enum ClaudeReader {
         } else {
             at = r.entries.count
             index[id] = at
-            var e = RawEntry(id: id, time: time, kind: .meteredReply, model: Pricing.canonical(model), tokens: tokens, cwd: cwd)
+            var e = RawEntry(id: id, time: time, kind: .meteredReply, model: Pricing.canonical(model), tokens: tokens, cwd: cwd,
+                             effort: d["effort"] as? String ?? Pricing.effort(in: model))
             if u["speed"] as? String == "fast" { e.multiplier *= 2 }
             if u["inference_geo"] as? String == "us" { e.multiplier *= 1.1 }
             r.entries.append(e)
         }
+        if !r.isSubagent, r.start?.closed != true { ClaudeStart.close(id, time, tokens.prompt, d["sessionId"] as? String, &r) }
         r.entries[at].searches = max(r.entries[at].searches, int((u["server_tool_use"] as? [String: Any])?["web_search_requests"]))
     }
 
@@ -113,7 +127,15 @@ enum ClaudeReader {
         guard let time = parseTime(d["timestamp"] as? String), let text = typed(d) else { return }
         let start = text.drop(while: \.isWhitespace)
         if r.firstPrompt == nil, !start.isEmpty, !start.hasPrefix("<") { r.firstPrompt = snippet(String(start)) }
+        if let command = PromptText.between(text, "<command-name>", "</command-name>") {
+            use("skill:" + command.trimmingCharacters(in: CharacterSet(charactersIn: "/ \n")), time, &r)
+        }
         prompt(id: d["uuid"] as? String ?? "", time, d["cwd"] as? String, &r, &index)
+    }
+
+    private static func use(_ what: String, _ time: Double, _ r: inout FileRecord) {
+        r.lastUse = r.lastUse ?? [:]
+        r.lastUse![what] = max(r.lastUse![what] ?? 0, time)
     }
 
     /// The text of a row the person typed, or nil when the app wrote it.
@@ -143,7 +165,10 @@ enum CodexReader {
         r.entries = []
         r.isImport = false
         var model = "", cwd: String?, turn = "", native = true
-        var last = Tokens(), hasRecords = false
+        var last = Tokens(), hasRecords = false, named = false
+        var effort: String?, tier: String?, own = r.session
+        var replay = Replay()
+        r.start = nil
         var seen = Set<String>()
         var legacy: [RawEntry] = []
 
@@ -155,17 +180,29 @@ enum CodexReader {
         _ = Lines.forEach(in: data) { line in
             // Skip bulk rows (message bodies, tool output) before decoding.
             guard line.contains("\"session_meta\"") || line.contains("\"turn_context\"") || line.contains("\"token_") || line.contains("\"task_started\"")
-                || line.contains("\"role\":\"user\"") else { return }
+                || line.contains("\"role\":\"user\"") || line.contains("\"thread_settings_applied\"") else { return }
             guard let d = line.json, let p = d["payload"] as? [String: Any], let time = parseTime(d["timestamp"] as? String) else { return }
             switch (d["type"] as? String, p["type"] as? String) {
             case ("session_meta", _):
+                // A fork copies its parent's rows after its own, that one included.
+                guard !named else { return }
+                named = true
                 r.session = p["id"] as? String ?? r.session
                 cwd = p["cwd"] as? String
                 r.cwd = cwd
+                own = r.session
                 r.isSubagent = (p["source"] as? [String: Any])?["subagent"] != nil
+                replay = Replay(p, at: time)
+                // Its work belongs to the session that started it.
+                if r.isSubagent, let parent = replay.parent { r.session = parent }
+                r.forkOf = replay.parent
             case ("turn_context", _):
                 model = Pricing.canonical(p["model"] as? String ?? model)
+                effort = p["effort"] as? String ?? (p["model"] as? String).flatMap(Pricing.effort) ?? effort
                 cwd = p["cwd"] as? String ?? cwd
+            case ("event_msg", "thread_settings_applied"):
+                // Without a tier it is the standard one.
+                tier = (p["thread_settings"] as? [String: Any])?["service_tier"] as? String
             case ("event_msg", "task_started"):
                 turn = p["turn_id"] as? String ?? ""
                 // Sessions Codex imported from another agent replay that agent's turns. They are not Codex usage.
@@ -176,7 +213,7 @@ enum CodexReader {
             case ("token_usage_record", _):
                 guard native, let u = p["usage"] as? [String: Any], let id = p["response_id"] as? String, seen.insert(id).inserted else { return }
                 hasRecords = true
-                r.entries.append(RawEntry(id: id, time: time, kind: .meteredReply, model: model, tokens: usage(u), cwd: cwd))
+                r.entries.append(RawEntry(id: id, time: time, kind: .meteredReply, model: model, tokens: usage(u), multiplier: Pricing.speed(tier, model), cwd: cwd, effort: effort))
             case ("event_msg", "token_count"):
                 // Older Codex versions log only a running total.
                 guard native, let u = (p["info"] as? [String: Any])?["total_token_usage"] as? [String: Any] else { return }
@@ -187,7 +224,9 @@ enum CodexReader {
                              cacheRead: max(0, now.cacheRead - last.cacheRead), cacheWrite: max(0, now.cacheWrite - last.cacheWrite))
                     : now
                 last = now
-                legacy.append(RawEntry(id: "\(r.session)-\(now.total)", time: time, kind: .meteredReply, model: model, tokens: step, cwd: cwd))
+                // What a fork copied was counted in the session it came from. The running total goes on from there.
+                if replay.covers(time) { return }
+                legacy.append(RawEntry(id: "\(own)-\(now.total)", time: time, kind: .meteredReply, model: model, tokens: step, multiplier: Pricing.speed(tier, model), cwd: cwd, effort: effort))
             case ("response_item", "message"):
                 guard r.firstPrompt == nil, p["role"] as? String == "user" else { return }
                 for block in p["content"] as? [[String: Any]] ?? [] {
@@ -199,7 +238,34 @@ enum CodexReader {
             }
         }
         if !hasRecords { r.entries += legacy }
+        if !r.isSubagent, !r.isImport, r.forkOf == nil, let first = r.entries.first(where: { $0.tokens.prompt >= 3000 }) {
+            r.start = StartLoad(id: first.id, time: first.time, total: first.tokens.prompt, closed: true)
+        }
         r.offset = data.count
+    }
+
+    /// Tells the rows a forked session copied from its parent. They keep their old times, or are written out in one burst
+    /// right after the session begins.
+    struct Replay {
+        private(set) var parent: String?
+        private var began = 0.0, last = 0.0, over = true
+
+        init() {}
+        init(_ meta: [String: Any], at time: Double) {
+            let spawn = ((meta["source"] as? [String: Any])?["subagent"] as? [String: Any])?["thread_spawn"] as? [String: Any]
+            parent = meta["forked_from_id"] as? String ?? spawn?["parent_thread_id"] as? String
+            began = parseTime(meta["timestamp"] as? String) ?? time
+            last = began
+            over = parent == nil
+        }
+
+        mutating func covers(_ time: Double) -> Bool {
+            if over { return false }
+            if time < began { return true }
+            if time - last <= 1, time - began <= 5 { last = time; return true }
+            over = true
+            return false
+        }
     }
 }
 
@@ -240,10 +306,11 @@ enum GrokReader {
                 let model = Pricing.canonical(String(s[at.upperBound...].prefix { $0 != "\"" }))
                 let input = field("inputTokens"), read = field("cacheReadTokens"), write = field("cacheWriteTokens")
                 let turn = recent.last { turns[$0]?.model == model } ?? recent.last
+                let logged = String(s[at.upperBound...].prefix { $0 != "\"" })
                 r.entries.append(RawEntry(
                     id: "grok-\(s.prefix(24))-\(input)", time: time, kind: .request, model: model,
                     tokens: Tokens(input: max(0, input - read - write), output: field("outputTokens"), cacheRead: read, cacheWrite: write),
-                    session: turn.flatMap { turns[$0]?.session }))
+                    session: turn.flatMap { turns[$0]?.session }, effort: Pricing.effort(in: logged)))
             }
         }
     }

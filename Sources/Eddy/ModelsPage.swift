@@ -44,6 +44,7 @@ struct ModelsPage: View {
 
             if let one { ModelDetail(model: one, entries: entries).reveal() }
             Makeup(entries: entries, name: one.map { Pricing.displayName($0.id) }).reveal()
+            EffortCard(entries: entries, model: one?.id).reveal()
             if one == nil { ModelTable(models: s.models, focus: $app.selectedModel).reveal() }
         }
     }
@@ -88,7 +89,11 @@ private struct ModelDetail: View {
         let projects = Analytics.rank(entries, by: \.project).prefix(5), most = max(projects.first?.totals.cost ?? 0, .leastNonzeroMagnitude)
         HStack(alignment: .top, spacing: 20) {
             VStack(alignment: .leading, spacing: 20) {
-                CardTitle("In numbers")
+                HStack {
+                    CardTitle("In numbers")
+                    Spacer()
+                    Button("See sessions") { app.showSessions(SessionFilter(model: model.id)) }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Theme.accent)
+                }
                 Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 20) {
                     GridRow { stat(t.cost, .money, "inference"); stat(t.cost / n, .money, "per request") }
                     GridRow { stat(Double(t.requests), .count, "requests"); stat(Double(t.tokens.prompt) / n, .count, "average context") }
@@ -120,6 +125,36 @@ private struct ModelDetail: View {
             Text(label).font(.system(size: 13)).foregroundStyle(Theme.quiet)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What each effort level cost. Agents record it only lately, so older usage has none.
+private struct EffortCard: View {
+    @Environment(AppModel.self) private var app
+    let entries: ArraySlice<Entry>
+    let model: String?
+
+    var body: some View {
+        let levels = entries.reduce(into: [String: Totals]()) { if !$1.model.isEmpty { $0[$1.effort, default: Totals()].add($1) } }
+            .filter { $0.value.requests > 0 }.sorted { (Effort.order.firstIndex(of: $0.key) ?? 50, $0.key) < (Effort.order.firstIndex(of: $1.key) ?? 50, $1.key) }
+        let sum = max(levels.reduce(0) { $0 + $1.value.cost }, .leastNonzeroMagnitude), most = max(levels.map(\.value.cost).max() ?? 0, .leastNonzeroMagnitude)
+        if levels.contains(where: { !$0.key.isEmpty }) {
+            VStack(alignment: .leading, spacing: 8) {
+                CardTitle("Cost by thinking effort", "Harder tasks often get more effort, so a level that costs more isn’t wasteful by itself.")
+                VStack(spacing: 0) {
+                    ForEach(Array(levels.enumerated()), id: \.element.key) { i, l in
+                        Button { app.showSessions(SessionFilter(model: model, effort: l.key)) } label: {
+                            RankBar(name: Effort.name(l.key), value: Format.money(l.value.cost),
+                                    caption: "\(Format.percent(l.value.cost / sum)) of the cost, \(Format.money(l.value.cost / Double(l.value.requests))) per request, \(Format.plural(l.value.requests, "request"))",
+                                    fraction: l.value.cost / most, color: l.key.isEmpty ? Theme.other : Theme.accent, order: i)
+                        }
+                        .buttonStyle(PressStyle(scale: 0.985)).help("See the sessions")
+                    }
+                }
+                .padding(.horizontal, -12)
+            }
+            .card()
+        }
     }
 }
 

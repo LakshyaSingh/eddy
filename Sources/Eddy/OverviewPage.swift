@@ -9,6 +9,7 @@ struct OverviewPage: View {
         PageScroll {
             Hero().reveal()
             UsageCard().reveal(1)
+            if app.day != nil { DaySessions().reveal(1) }
             HStack(alignment: .top, spacing: 20) {
                 FavoriteCard().frame(maxHeight: .infinity)
                 TopProjectsCard().frame(maxHeight: .infinity)
@@ -17,6 +18,25 @@ struct OverviewPage: View {
             .reveal(2)
             CalendarCard().reveal()
             InsightPair().reveal()
+        }
+    }
+}
+
+/// The sessions behind a day.
+private struct DaySessions: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        let rows = Analytics.sessions(app.snapshot.entries).sorted { ($0.totals.cost, $0.id) > ($1.totals.cost, $1.id) }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    CardTitle("Sessions that day")
+                    Spacer()
+                    if rows.count > 5 { Button("See all \(rows.count)") { app.showSessions(SessionFilter()) }.buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Theme.accent) }
+                }
+                VStack(spacing: 0) { ForEach(rows.prefix(5)) { SessionRow(row: $0) } }.padding(.horizontal, -12)
+            }
+            .card()
         }
     }
 }

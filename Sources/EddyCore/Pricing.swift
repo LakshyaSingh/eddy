@@ -209,6 +209,23 @@ public struct Pricing: Sendable {
         return fast ? s + "-fast" : s
     }
 
+    /// How hard a model was told to think, where its logged name says so, as in `gpt-6.3-astra-high`.
+    static func effort(in raw: String) -> String? {
+        let name = raw.lowercased()
+        let bare = name.hasSuffix("-fast") ? String(name.dropLast(5)) : name
+        return ["xhigh", "high", "medium", "low", "max"].first { bare.hasSuffix("-" + $0) }
+    }
+
+    /// What a faster or slower queue costs against the list price. OpenAI's own rates, as listed on models.dev.
+    static func speed(_ tier: String?, _ model: String) -> Double {
+        switch tier {
+        case "fast", "priority": model.hasPrefix("gpt-5.5") ? 2.5 : 2
+        case "ultrafast": 6
+        case "flex": 0.5
+        default: 1
+        }
+    }
+
     /// The company behind a model.
     public enum Maker: String, CaseIterable, Sendable { case anthropic = "Claude", openAI = "OpenAI", google = "Gemini", xAI = "Grok", cursor = "Composer", other = "" }
 

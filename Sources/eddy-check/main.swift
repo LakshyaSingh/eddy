@@ -11,6 +11,11 @@ if CommandLine.arguments.dropFirst().first == "limits" {
     for r in await LimitBoard.read().readings { print(r.agent.name, r.state, r.plan ?? "", r.limits.map { "\($0.name) \($0.used) \($0.resets?.description ?? "")" }, r.asOf) }
     exit(0)
 }
+if CommandLine.arguments.dropFirst().first == "start" {
+    for s in library.starts.suffix(12) { print(s.time.formatted(.iso8601), s.agent.name, s.tokens, Dictionary(grouping: s.parts, by: \.kind).mapValues { $0.reduce(0) { $0 + $1.tokens } }.map { "\($0.key) \($0.value)" }.sorted()) }
+    if let last = library.starts.last(where: { !$0.parts.isEmpty }) { for p in last.parts.prefix(80) { print(p.kind, p.name, p.tokens, p.lastUsed?.formatted(.iso8601) ?? "never") } }
+    exit(0)
+}
 if CommandLine.arguments.dropFirst().first == "reach" {
     let texts = await PromptStore().read().prompts.map(\.text), skills = try Shelf.load().skills, began = Date.now
     print(zip(skills.map(\.name), Habits.count(skills.map(\.replaces), in: texts)).map { "\($0) \($1)" }, Date.now.timeIntervalSince(began), "s")

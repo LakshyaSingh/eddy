@@ -72,12 +72,16 @@ public actor LogScanner {
             let modified = v.contentModificationDate?.timeIntervalSince1970 ?? 0
             let created = v.creationDate?.timeIntervalSince1970 ?? modified
             var r = cache.files[url.path] ?? FileRecord(agent: agent, path: url.path)
-            if r.size == size, r.modified == modified { return }
-            // A shorter file was rewritten, so start again.
-            if size < r.offset {
+            let outdated = r.reader != FileRecord.currentReader
+            if r.size == size, r.modified == modified, !outdated { return }
+            // A shorter file was rewritten, so start again. So does one read by an older version of Eddy, which knew less.
+            if size < r.offset || outdated {
                 r.offset = 0
+                r.start = nil
+                r.lastUse = nil
                 if agent != .grok { r.entries = [] }
             }
+            r.reader = FileRecord.currentReader
             r.size = size
             r.modified = modified
             r.created = created
@@ -125,6 +129,12 @@ public actor LogScanner {
                 if let made = number(own?["createdAtMs"]) { r.created = made / 1000 }
             }
         }
+
+        let root = URL(filePath: home).appending(path: ".grok")
+        for url in files(root.appending(path: "agent-host/sessions"), ["usage.json"]) + files(root.appending(path: "sessions"), ["usage.json", "updates.jsonl"]) {
+            add(.grok, url) { GrokStores.describe(url, &$0) }
+        }
+        add(.grok, root.appending(path: "logs/unified.jsonl")) { $0.rank = 0 }
         return jobs
     }
 
@@ -145,10 +155,14 @@ public actor LogScanner {
             }
             CodexReader.read(data, into: &r)
         case .grok:
-            if job.path.hasSuffix(".log") {
+            if job.path.hasSuffix("/usage.json") {
+                GrokStores.readUsage(data, into: &r)
+            } else if r.rank == 1 {
+                GrokStores.readUpdates(data, into: &r)
+            } else if job.path.hasSuffix(".log") || r.rank == 0 {
                 let old = r.entries
-                GrokReader.readLog(data, into: &r)
-                // The daemon trims its log, so usage already seen is kept.
+                if r.rank == 0 { GrokStores.readLog(data, into: &r) } else { GrokReader.readLog(data, into: &r) }
+                // Grok Build trims its logs, so usage already seen is kept.
                 let now = Set(r.entries.map(\.id))
                 r.entries += old.filter { !now.contains($0.id) }
             } else {
@@ -191,8 +205,9 @@ public actor LogScanner {
         library.pricing = pricing
         var position: [String: Int] = [:]
         var raw: [(entry: RawEntry, file: Int)] = []
+        let grok = GrokChoice(files)
         for (i, f) in files.enumerated() {
-            for e in f.entries {
+            for e in f.entries where f.agent != .grok || grok.takes(e, from: f) {
                 if let at = position[e.id] {
                     raw[at].entry.tokens.formMax(e.tokens)
                 } else {
@@ -212,7 +227,7 @@ public actor LogScanner {
             let title = f.title ?? f.firstPrompt ?? "Untitled session"
             let key = f.agent.rawValue + f.session
             if library.sessions[key] == nil || f.title != nil {
-                library.sessions[key] = Session(id: key, agent: f.agent, title: title, project: fileProject[i] ?? map.project(for: f.cwd))
+                library.sessions[key] = Session(id: key, agent: f.agent, title: title, project: fileProject[i] ?? map.project(for: f.cwd), folder: f.cwd, log: f.path)
             }
         }
         var used: [String: Int] = [:]
@@ -220,6 +235,12 @@ public actor LogScanner {
         library.folders = Dictionary(grouping: used.keys) { ($0 as NSString).lastPathComponent }.mapValues { $0.sorted { (used[$0]!, $1) > (used[$1]!, $0) } }
         var grokFile: [String: Int] = [:]
         for (i, f) in files.enumerated() where f.agent == .grok && !f.session.isEmpty { grokFile[f.session] = i }
+        // Reads the name of a connector that goes by an id off any session that gave it.
+        var connectors: [String: String] = [:], lastUse: [String: Double] = [:]
+        for f in files {
+            connectors.merge(f.start?.names ?? [:]) { $1 }
+            lastUse.merge(f.lastUse ?? [:], uniquingKeysWith: max)
+        }
 
         var unpriced = Set<String>()
         // One shared string per session and model instead of a new copy in every entry.
@@ -255,13 +276,43 @@ public actor LogScanner {
                 time: Date(timeIntervalSince1970: e.time), agent: f.agent, session: e.session.map { share(f.agent.rawValue + $0) } ?? keys[owner],
                 project: share(project), model: share(e.model), tokens: e.tokens, cost: cost, uncachedCost: uncached,
                 turns: e.kind == .prompt ? 1 : 0, messages: e.kind == .request ? 0 : 1,
-                isSubagent: f.isSubagent))
+                isSubagent: f.isSubagent, effort: share(e.effort ?? "")))
         }
+        for (i, f) in files.enumerated() {
+            // A copy of a session starts with the same request. It counts once.
+            guard let s = f.start, s.total > 0, let at = position[s.id], raw[at].file == i else { continue }
+            let e = raw[at].entry
+            library.starts.append(SessionStart(id: s.id, time: Date(timeIntervalSince1970: s.time), agent: f.agent, session: keys[i],
+                project: fileProject[i] ?? map.project(for: f.cwd), model: e.model, tokens: s.total, parts: Self.parts(s, connectors, lastUse)))
+        }
+        library.starts.sort { $0.time < $1.time }
         library.entries.sort { $0.time < $1.time }
         library.unpriced = unpriced.sorted()
         library.sources = Agent.allCases.map { agent in source(agent, files.filter { $0.agent == agent }, library) }
         library.scanned = .now
         return library
+    }
+
+    /// Turns the lengths of what was loaded into tokens. What the log does not explain is a part of its own.
+    private static func parts(_ s: StartLoad, _ connectors: [String: String], _ lastUse: [String: Double]) -> [StartPart] {
+        // Without the list of tools or the system text, the log is from a version that did not write them down.
+        guard s.parts.contains(where: { $0.kind == .system || $0.kind == .tool }) else { return [] }
+        let all = s.parts.reduce(s.typed) { $0 + $1.chars }
+        // Requests whose whole text is on record come to 2.8 characters a token, every time.
+        let perToken = max(2.8, Double(all) / Double(max(1, s.total)))
+        var out = s.parts.map { p in
+            let used = switch p.kind {
+            case .skill: lastUse["skill:" + p.name] ?? lastUse["skill:" + (p.name.split(separator: ":").last.map(String.init) ?? p.name)]
+            case .connector: lastUse["server:" + p.name]
+            default: Double?.none
+            }
+            let name = p.kind == .connector ? connectors[p.name] ?? p.name.replacingOccurrences(of: "_", with: " ") : p.name
+            return StartPart(kind: StartPart.Kind(rawValue: p.kind.rawValue)!, name: name, tokens: Int(Double(p.chars) / perToken), lastUsed: used.map { Date(timeIntervalSince1970: $0) })
+        }
+        if s.typed > 0 { out.append(StartPart(kind: .typed, name: "", tokens: Int(Double(s.typed) / perToken), lastUsed: nil)) }
+        let rest = s.total - out.reduce(0) { $0 + $1.tokens }
+        if rest > 0 { out.append(StartPart(kind: .rest, name: "", tokens: rest, lastUsed: nil)) }
+        return out.sorted { $0.tokens > $1.tokens }
     }
 
     private func source(_ agent: Agent, _ files: [FileRecord], _ library: Library) -> SourceStatus {
@@ -276,11 +327,38 @@ public actor LogScanner {
             let metered = Set(mine.filter { $0.tokens.total > 0 }.map(\.session))
             let missing = Set(mine.map(\.session)).subtracting(metered).count
             if missing > 0 {
-                note = "Grok Build logs token use only in its daemon log. \(missing) of its sessions have none recorded there, so they count towards turns and messages but not tokens or cost."
+                note = "Grok Build recorded no token use for \(missing) of its sessions, so they count towards turns and messages but not tokens or cost."
             }
         }
-        let folder = [Agent.claude: "~/.claude/projects", .codex: "~/.codex/sessions", .grok: "~/.grok/agent-host-daemon"][agent]!
+        let folder = [Agent.claude: "~/.claude/projects", .codex: "~/.codex/sessions", .grok: "~/.grok"][agent]!
         return SourceStatus(agent: agent, folder: folder, files: files.count, sessions: Set(mine.map(\.session)).count,
                             skippedImports: imports, earliest: mine.first?.time, latest: mine.last?.time, note: note)
+    }
+}
+
+/// Newer versions of Grok Build write the same turns in up to four places. This picks one for each session.
+private struct GrokChoice {
+    private var best: [String: Int] = [:]
+    private var helpers = Set<String>()
+    private var known = Set<String>()
+
+    init(_ files: [FileRecord]) {
+        for f in files where f.agent == .grok && !f.session.isEmpty {
+            known.insert(f.session)
+            guard let rank = f.rank else { continue }
+            if f.isSubagent { helpers.insert(f.session) }
+            if f.entries.contains(where: { $0.tokens.total > 0 }) { best[f.session] = max(best[f.session] ?? 0, rank) }
+        }
+    }
+
+    func takes(_ e: RawEntry, from f: FileRecord) -> Bool {
+        guard let rank = f.rank else { return true }
+        let session = e.session ?? f.session
+        // A helper's use is already in the turn that started it.
+        if helpers.contains(session) { return false }
+        // The turns a fork copied belong to the session it came from, while that one is on record.
+        if let from = f.forkOf, let at = f.forkedAt, e.time <= at, known.contains(from) { return false }
+        guard let best = best[session] else { return true }
+        return rank == best
     }
 }

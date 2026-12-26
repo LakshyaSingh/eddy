@@ -50,12 +50,26 @@ Skills you installed stay with your agents. Uninstall them in Skills first if yo
 | Agent | Read from |
 |---|---|
 | Claude Code | `~/.claude/projects` |
-| Codex | `~/.codex/sessions` |
-| Grok Build | `~/.grok/agent-host-daemon` |
+| Codex | `~/.codex/sessions` and `~/.codex/archived_sessions` |
+| Grok Build | `~/.grok`: `agent-host`, `sessions`, `logs/unified.jsonl` and the older `agent-host-daemon` |
 
 These folders are only read. Eddy keeps its own cache in `~/Library/Application Support/Eddy`, so usage it has already seen stays in the charts after an agent deletes old logs. Deleting that folder resets it.
 
 Skills and reports are saved in `library.json` in the same folder.
+
+## Sessions
+
+Every session with its cost. Search looks through titles, projects and everything you typed, in your whole history and not only the chosen period. It does not search the agents' replies. Click a session to see its models, effort, how much context it carried and your prompts, and to copy the command that opens it again. That works as long as the agent still keeps the session's log.
+
+Clicking a day, a model, an effort level or a change in Before & After leads to the sessions behind it.
+
+## Before & After
+
+Compares two periods: the last 7 or 30 whole days with the ones before, this month with the same days of last month, or any dates you pick. Cost is prompts × requests per prompt × tokens per request × price per token, and the page shows how much of the difference each of the four made. Together they are the whole difference. Periods of different lengths are compared per day.
+
+## Lighter Start
+
+Shows how many tokens Claude Code and Codex load before you type anything, how that has grown, and about what it costs to carry along. For Claude Code it also lists what is in there, and the skills and connectors you have not used in 60 days, with how to remove them. Eddy removes nothing itself. The total is exact. The parts are worked out from the length of their text.
 
 ## Project icons
 
@@ -72,6 +86,8 @@ The Limits page shows how much of each plan you have used and when it starts ove
 | Codex | `codex app-server`, the way Codex’s own apps ask. If that does not answer, the last session on this Mac |
 | Grok Build | `grok usage` |
 | Claude Code | Not shown. Its limits belong to Claude plans, and Eddy works with Claude through API billing only. |
+
+Under each limit Eddy says whether it should last until it resets, if you go on as you have since it began. The mark on the bar is where an even pace would be by now. It is an estimate: one busy hour early in a period can make it look worse than it is.
 
 Two switches, both off at first:
 
@@ -117,14 +133,20 @@ Grok Build also reads Claude Code's skills, and it uses a project's skills only 
 
 Choose light, dark, or the same as your Mac in Appearance, at the bottom of the sidebar or with Command-comma.
 
+## Menu bar
+
+Today's spend stands in the menu bar. Click it for the last two weeks and your limits. In Appearance you can show the tightest limit instead, or nothing. While it is there, closing the window leaves Eddy running without an icon in the Dock. With nothing there, closing the window quits Eddy. Eddy does not start by itself when you log in.
+
 ## When it updates
 
-Eddy looks for new usage every minute while it is the front app, every five minutes while it is only visible, and not at all while it is covered or minimized. It catches up when you come back. Closing the window quits it.
+macOS tells Eddy when a session file changes. New usage shows within a few seconds while Eddy is the front app, within about ten while it is only visible, and within about 30 while only the menu bar shows it. When there is nothing of Eddy to see, it waits and catches up when you come back.
 
 ## What it cannot see
 
 - Claude Code's logs leave out some background requests, such as compaction, so its totals can differ from Claude Code's own.
-- Grok Build records tokens only in its daemon log. Sessions missing from that log count towards turns and messages but not cost. When several agents run at once, a request can be credited to the wrong session.
+- Older versions of Grok Build record tokens only in a daemon log. Sessions missing from that log count towards turns and messages but not cost. When several agents run at once, a request can be credited to the wrong session. Newer versions record a total per turn, which Eddy spreads evenly over the turn's requests.
+- Codex's fast mode costs more, and Eddy counts that when the session file says it was on.
+- Agents have recorded thinking effort only recently, so older usage shows as not recorded.
 - Sessions that Codex imported from Claude Code are left out, because they are already counted there.
 
 ## Showing some agents or one model

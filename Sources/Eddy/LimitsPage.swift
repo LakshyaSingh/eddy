@@ -26,7 +26,13 @@ struct LimitsPage: View {
 
     private func lead(_ top: (agent: Agent, limit: Limit)?) -> String {
         guard let top else { return "No limits to show yet." }
+        if fallsShort(top) { return "\(top.agent.name) won’t last." }
         return top.limit.used >= 0.9 ? "\(top.agent.name) is almost out." : top.limit.used >= 0.6 ? "\(top.agent.name) is filling up." : "Plenty of room."
+    }
+    /// Nearly used up is only bad news when the reset is far off.
+    private func fallsShort(_ top: (agent: Agent, limit: Limit)) -> Bool {
+        guard let r = meter.board.readings.first(where: { $0.agent == top.agent }), case .runsOut = Forecast(top.limit, asOf: r.asOf)?.outcome else { return false }
+        return true
     }
     private func rest(_ top: (agent: Agent, limit: Limit)?, _ now: Date) -> String {
         guard let top else { return "Sign in to an agent to see them." }
@@ -47,7 +53,7 @@ private struct LimitCard: View {
                 if let plan = reading?.plan { Text("\(plan) plan").font(.system(size: 12)).foregroundStyle(Theme.quiet) }
             }
             if let reading, !reading.limits.isEmpty {
-                ForEach(reading.limits.map { $0.at(now) }) { LimitRow(limit: $0, agent: agent, now: now) }
+                ForEach(reading.limits.map { $0.at(now) }) { LimitRow(limit: $0, agent: agent, asOf: reading.asOf, now: now) }
                 if let n = reading.gifts, reading.giftEnds.map({ $0 > now }) ?? true {
                     Label { Text("\(Format.plural(n, "free reset")) waiting" + (reading.giftEnds.map { ". Use it within \(LimitLook.left(until: $0, from: now))." } ?? ".")).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "gift.fill") }
                         .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.accent)
@@ -88,8 +94,9 @@ private struct LimitCard: View {
 }
 
 private struct LimitRow: View {
-    let limit: Limit, agent: Agent, now: Date
+    let limit: Limit, agent: Agent, asOf: Date, now: Date
     var body: some View {
+        let forecast = Forecast(limit, asOf: asOf, now: now)
         VStack(alignment: .leading, spacing: 9) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(limit.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.quiet)
@@ -102,13 +109,8 @@ private struct LimitRow: View {
                 // ChatGPT and others count down instead of up, so both are here.
                 .overlay(alignment: .bottomTrailing) { Text("\(LimitLook.percent(1 - limit.used)) left").font(.system(size: 14)).monospacedDigit().foregroundStyle(Theme.quiet).padding(.bottom, 6) }
             }
-            GeometryReader { g in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.track)
-                    if limit.used > 0 { Capsule().fill(limit.used >= 0.9 ? LimitLook.high : LimitLook.color(agent)).frame(width: max(8, g.size.width * limit.used)).grow() }
-                }
-            }
-            .frame(height: 8)
+            LimitBar(limit: limit, agent: agent, forecast: forecast)
+            if let forecast { Outlook(forecast: forecast, resets: limit.resets, now: now) }
             Text(limit.resets.map { "Resets in \(LimitLook.left(until: $0, from: now)), \(day($0))" } ?? "Reset, and ready to use")
                 .font(.system(size: 13)).foregroundStyle(Theme.quiet)
         }
@@ -116,6 +118,33 @@ private struct LimitRow: View {
     }
     private func day(_ d: Date) -> String {
         now.distance(to: d) < 86400 ? "at \(d.formatted(date: .omitted, time: .shortened))" : "on \(d.formatted(.dateTime.month(.wide).day()))"
+    }
+}
+
+/// Whether it lasts, at the pace so far.
+private struct Outlook: View {
+    let forecast: Forecast, resets: Date?, now: Date
+    var body: some View {
+        let (symbol, title, detail) = words
+        VStack(alignment: .leading, spacing: 3) {
+            Label(title, systemImage: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+            if !detail.isEmpty { Text(detail).font(.system(size: 13)).foregroundStyle(Theme.quiet) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.top, 2)
+        .help("Estimated from how much is used and how much of the period has passed. The mark on the bar is where an even pace would be by now.")
+    }
+    private var words: (String, String, String) {
+        let daily = forecast.perDay.map { "To make it last, use up to \($0 < 0.001 ? "0.1%" : $0.formatted(.percent.precision(.fractionLength($0 < 0.1 ? 1 : 0)))) a day." } ?? ""
+        switch forecast.outcome {
+        case .out: return ("xmark.circle.fill", "All used", "")
+        case .early: return ("hourglass", "Too early to tell", "It has only just started.")
+        case .lasts(let share): return ("checkmark.circle.fill", "Should last", "At this pace about \(LimitLook.percent(share)) is used by the reset.")
+        case .runsOut(let date):
+            let soon = now.distance(to: date) < 600
+            let early = resets.map { " That is \(LimitLook.left(until: $0, from: date)) before the reset." } ?? ""
+            return ("exclamationmark.triangle.fill", soon ? "Runs out any minute at this pace" : "Runs out in \(LimitLook.left(until: date, from: now)) at this pace", daily.isEmpty ? early.trimmingCharacters(in: .whitespaces) : daily)
+        }
     }
 }
 
@@ -168,7 +197,7 @@ private struct WidgetCard: View {
 }
 
 /// A command to run in Terminal, with a button to copy it.
-private struct CommandLineText: View {
+struct CommandLineText: View {
     let text: String
     @State private var copied = false
     init(_ text: String) { self.text = text }

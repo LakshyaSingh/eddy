@@ -2,26 +2,36 @@ import SwiftUI
 import EddyCore
 
 enum Page: String, CaseIterable, Identifiable {
-    case overview, projects, models, rhythm, insights, limits, year, skills, coach, sources
+    case overview, sessions, projects, models, rhythm, insights, compare, start, limits, year, skills, coach, sources
     /// Pages built from what you typed, not from token counts.
     static let library: [Page] = [.skills, .coach]
     /// Pages that always show the same span of time.
-    static let undated: [Page] = [.limits, .year, .sources]
+    static let undated: [Page] = [.compare, .limits, .year, .sources]
+    /// Pages keep the number they first had, whatever comes in between.
+    var shortcut: KeyEquivalent? {
+        let numbers: [Page] = [.sessions, .overview, .projects, .models, .rhythm, .insights, .limits, .year, .skills, .coach]
+        return numbers.firstIndex(of: self).map { KeyEquivalent(Character("\($0)")) }
+    }
     var id: String { rawValue }
     var title: String {
         switch self {
         case .sources: "Prices & Sources"
         case .year: "Your \(String(Yearbook.current()))"
+        case .compare: "Before & After"
+        case .start: "Lighter Start"
         default: rawValue.capitalized
         }
     }
     var symbol: String {
         switch self {
         case .overview: "chart.bar.xaxis"
+        case .sessions: "bubble.left.and.text.bubble.right"
         case .projects: "folder"
         case .models: "cpu"
         case .rhythm: "calendar"
         case .insights: "lightbulb"
+        case .compare: "arrow.left.arrow.right"
+        case .start: "scalemass"
         case .limits: "gauge.with.dots.needle.67percent"
         case .year: "sparkles"
         case .skills: "wand.and.sparkles"
@@ -62,6 +72,20 @@ extension Span {
         case .year: "previous year"
         case .all: ""
         }
+    }
+}
+
+/// Narrows the Sessions page to what someone clicked elsewhere.
+struct SessionFilter: Equatable {
+    var project: String?
+    var model: String?
+    /// "" stands for not recorded.
+    var effort: String?
+    /// Instead of the period in the toolbar.
+    var interval: DateInterval?
+
+    func takes(_ e: Entry) -> Bool {
+        (project == nil || e.project == project) && (model == nil || e.model == model) && (effort == nil || !e.model.isEmpty && e.effort == effort)
     }
 }
 
@@ -115,9 +139,20 @@ final class AppModel {
     /// The model on its own on the Models page, or nil for all of them.
     var selectedModel: String?
 
+    var sessionFilter = SessionFilter()
+    /// The session whose details are open, over whatever page is on show.
+    var openSession: String?
+
+    /// Opens the sessions behind a number.
+    func showSessions(_ filter: SessionFilter) {
+        go(to: .sessions)
+        sessionFilter = filter
+    }
+
     func go(to page: Page, project: String? = nil, model: String? = nil) {
         selectedProject = project
         selectedModel = model
+        sessionFilter = SessionFilter()
         self.page = page
     }
 
@@ -184,14 +219,33 @@ final class AppModel {
     private var modelColors: [String: Color] = [:]
     private var lastRefresh = Date.distantPast
 
-    /// Looks for new usage every minute while Eddy is in front, every five while it is only in view, and not at all
-    /// while it is covered or minimized. `wake` catches up when it comes back.
+    @ObservationIgnored private var watcher: LogWatcher?
+    @ObservationIgnored private var catchingUp: Task<Void, Never>?
+    /// Something changed that was not looked at yet.
+    @ObservationIgnored private var stirred = false
+    private var inView: Bool { NSApp.occlusionState.contains(.visible) && NSApp.windows.contains { $0.isVisible && $0.canBecomeMain } }
+
+    /// macOS says when a log changes. While an agent works that is all the time, so it is read every few seconds at most,
+    /// less often when Eddy is not in front, and not at all when there is nothing of it to see.
+    private func heard() {
+        stirred = true
+        guard catchingUp == nil else { return }
+        catchingUp = Task {
+            let gap = inView ? (NSApp.isActive ? 3.0 : 10) : 30, since = lastRefresh.distance(to: .now)
+            if since < gap { try? await Task.sleep(for: .seconds(gap - since)) }
+            catchingUp = nil
+            if inView || MenuBar.saved != .off { await refresh() }
+        }
+    }
+
+    /// Also looks on its own now and then, because the day moves on without any usage. `wake` catches up when Eddy comes back.
     func run() async {
+        watcher = LogWatcher { [weak self] in Task { @MainActor in self?.heard() } }
         await refresh(waiting: true)
         await updatePricesIfDue()
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))
-            guard NSApp.occlusionState.contains(.visible) else { continue }
+            guard inView || MenuBar.saved != .off else { continue }
             if NSApp.isActive || lastRefresh.distance(to: .now) > 290 {
                 await refresh()
                 await updatePricesIfDue()
@@ -199,7 +253,7 @@ final class AppModel {
         }
     }
 
-    func wake() async { if !loading, lastRefresh.distance(to: .now) > 20 { await refresh() } }
+    func wake() async { if !loading, stirred || lastRefresh.distance(to: .now) > 20 { await refresh() } }
     func rest() async { await scanner.flush() }
 
     /// - Parameter waiting: wait for a scan already under way and then work everything out again, to pick up new prices.
@@ -207,6 +261,7 @@ final class AppModel {
         while waiting, busy { try? await Task.sleep(for: .milliseconds(50)) }
         guard !busy else { return }
         busy = true
+        stirred = false
         let new = waiting ? await scanner.scan() : await scanner.scanIfChanged()
         busy = false
         lastRefresh = .now
@@ -274,10 +329,11 @@ final class AppModel {
         return found
     }
     @ObservationIgnored private var insightCache: (version: Int, found: [Insight])?
-    @ObservationIgnored private var version = 0
+    private(set) var version = 0
     @ObservationIgnored private var built = Date.distantPast
 
-    private var visible: [Entry] { hidden.isEmpty ? library.entries : library.entries.filter { !hidden.contains($0.agent) } }
+    /// Everything on record for the agents on show.
+    var visible: [Entry] { hidden.isEmpty ? library.entries : library.entries.filter { !hidden.contains($0.agent) } }
 
     /// - Parameter animated: true when the person changed something. New usage arriving in the background just appears.
     private func rebuild(animated: Bool = true) {

@@ -6,8 +6,10 @@ public struct Limit: Codable, Hashable, Identifiable, Sendable {
     /// 0 to 1.
     public var used: Double
     public var resets: Date?
+    /// How long the allowance has to last, where the agent says so.
+    public var minutes: Double?
     public var id: String { name }
-    public init(name: String, used: Double, resets: Date?) { self.name = name; self.used = min(1, max(0, used)); self.resets = resets }
+    public init(name: String, used: Double, resets: Date?, minutes: Double? = nil) { self.name = name; self.used = min(1, max(0, used)); self.resets = resets; self.minutes = minutes }
 
     /// Past its reset the allowance is full again, until the agent reports otherwise.
     public func at(_ now: Date) -> Limit {
@@ -104,7 +106,7 @@ enum LimitReader {
                   let result = d["result"] as? [String: Any], let rates = result["rateLimits"] as? [String: Any] else { continue }
             let limits = ["primary", "secondary"].compactMap { key -> Limit? in
                 guard let w = rates[key] as? [String: Any], let used = number(w["usedPercent"]), let minutes = number(w["windowDurationMins"]) else { return nil }
-                return Limit(name: Limit.name(minutes: minutes), used: used / 100, resets: date(w["resetsAt"]))
+                return Limit(name: Limit.name(minutes: minutes), used: used / 100, resets: date(w["resetsAt"]), minutes: minutes)
             }
             guard !limits.isEmpty else { return nil }
             var r = LimitReading(agent: .codex, state: .ok, plan: (rates["planType"] as? String)?.capitalized, limits: limits)
@@ -143,7 +145,7 @@ enum LimitReader {
                   let payload = d["payload"] as? [String: Any], let rates = payload["rate_limits"] as? [String: Any] else { continue }
             let limits = ["primary", "secondary"].compactMap { key -> Limit? in
                 guard let w = rates[key] as? [String: Any], let used = number(w["used_percent"]), let minutes = number(w["window_minutes"]) else { return nil }
-                return Limit(name: Limit.name(minutes: minutes), used: used / 100, resets: date(w["resets_at"]))
+                return Limit(name: Limit.name(minutes: minutes), used: used / 100, resets: date(w["resets_at"]), minutes: minutes)
             }
             if limits.isEmpty { continue }
             return LimitReading(agent: .codex, state: .ok, plan: (rates["plan_type"] as? String)?.capitalized, limits: limits, asOf: Date(timeIntervalSince1970: time))

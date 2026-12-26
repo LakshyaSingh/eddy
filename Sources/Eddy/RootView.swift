@@ -37,10 +37,13 @@ struct RootView: View {
                     // No crossfade: two pages of text on top of each other are unreadable. The new page rises in on its own.
                     switch app.page {
                     case .overview: OverviewPage()
+                    case .sessions: SessionsPage()
                     case .projects: ProjectsPage()
                     case .models: ModelsPage()
                     case .rhythm: RhythmPage()
                     case .insights: InsightsPage()
+                    case .compare: ComparePage()
+                    case .start: StartPage()
                     case .limits: LimitsPage()
                     case .year: YearPage()
                     case .skills: SkillsPage()
@@ -51,6 +54,7 @@ struct RootView: View {
             }
             .background(Theme.canvas)
             .navigationTitle(app.page.title)
+            .sheet(item: Binding(get: { app.openSession.map(SessionID.init) }, set: { app.openSession = $0?.id })) { SessionSheet(id: $0.id) }
         }
         .toolbar {
             if let day = app.day {

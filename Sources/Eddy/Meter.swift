@@ -16,7 +16,8 @@ final class Meter {
         // Eddy may have moved since the check was turned on.
         if watches, !Watch.isCurrent { setWatches(true) }
         while !Task.isCancelled {
-            if checked == .distantPast || NSApp.occlusionState.contains(.visible) && checked.distance(to: .now) > 290 { await refresh() }
+            let since = checked.distance(to: .now), inView = NSApp.isActive || NSApp.windows.contains { $0.canBecomeMain && $0.isVisible && $0.occlusionState.contains(.visible) }
+            if since > (inView ? 290 : MenuBar.saved != .off ? 890 : .infinity) { await refresh() }
             try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))
         }
     }

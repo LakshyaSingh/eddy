@@ -21,11 +21,19 @@ enum Appearance: String, CaseIterable, Identifiable {
 struct AppearanceView: View {
     static let window = "appearance"
     @AppStorage(Appearance.key) private var chosen = Appearance.system
+    @AppStorage(MenuBar.key) private var menuBar = MenuBar.spend
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 16) { ForEach(Appearance.allCases) { option($0) } }
             Text("System follows your Mac.").font(.system(size: 13)).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity)
+            Theme.hairline.frame(height: 1)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("In the menu bar").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink)
+                Segments("In the menu bar", selection: $menuBar, options: MenuBar.allCases.map { ($0, $0.title) })
+                Text(menuBar == .off ? "Eddy quits when you close its window." : "Stays while Eddy runs, also after you close its window.")
+                    .font(.system(size: 13)).foregroundStyle(Theme.quiet)
+            }
         }
         .padding(28)
         .fixedSize()

@@ -1,11 +1,22 @@
 import SwiftUI
 import EddyCore
 
-/// Eddy has one window and nothing to do without it, so closing it quits rather than leaving the app running unseen.
+/// Closing the window quits Eddy, rather than leaving it running unseen. With a number in the menu bar it is still in sight,
+/// so then it stays, without an icon in the Dock.
 private final class Delegate: NSObject, NSApplicationDelegate {
     // Before the first window, so it never opens in the wrong one.
     func applicationWillFinishLaunching(_ notification: Notification) { Appearance.saved.apply() }
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { note in
+            let closing = (note.object as? NSWindow).map(ObjectIdentifier.init)
+            MainActor.assumeIsolated {
+                let left = NSApp.windows.contains { ObjectIdentifier($0) != closing && $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }
+                if !left, MenuBar.saved != .off { NSApp.setActivationPolicy(.accessory) }
+            }
+        }
+    }
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { NSApp.setActivationPolicy(.regular); return true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { MenuBar.saved == .off }
     // An AI's tool that is still at work is stopped and cleaned up after, so none of the prompts stay behind.
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         guard Studio.busy else { return .terminateNow }
@@ -24,12 +35,22 @@ enum Start {
 
 struct EddyApp: App {
     @NSApplicationDelegateAdaptor private var delegate: Delegate
-    @State private var model = AppModel()
+    @State private var model: AppModel
     @State private var studio = Studio()
-    @State private var meter = Meter()
+    @State private var meter: Meter
     @State private var icons = ProjectIcons()
     @Environment(\.scenePhase) private var phase
     @Environment(\.openWindow) private var open
+    @AppStorage(MenuBar.key) private var menuBar = MenuBar.spend
+
+    /// The menu bar needs both with the window closed, so neither belongs to the window.
+    init() {
+        let model = AppModel(), meter = Meter()
+        _model = State(initialValue: model)
+        _meter = State(initialValue: meter)
+        Task { await model.run() }
+        Task { await meter.run() }
+    }
 
     var body: some Scene {
         Window("Eddy", id: "main") {
@@ -39,8 +60,6 @@ struct EddyApp: App {
                 .environment(meter)
                 .environment(icons)
                 .frame(minWidth: 940, minHeight: 640)
-                .task { await model.run() }
-                .task { await meter.run() }
                 // Several pages show them. Looks again only when there is a new project.
                 .task(id: model.library.folders.count) { await icons.load(model.library) }
         }
@@ -52,14 +71,21 @@ struct EddyApp: App {
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { Task { await model.refresh() } }.keyboardShortcut("r")
                 Divider()
-                // Numbers stay with their page while the year is away.
-                ForEach(Array(Page.allCases.enumerated()).filter { model.pages.contains($0.element) }, id: \.element) { i, page in
+                ForEach(model.pages) { page in
                     let button = Button(page.title) { model.go(to: page) }
-                    if i < 9 { button.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) } else { button }
+                    if let key = page.shortcut { button.keyboardShortcut(key) } else { button }
                 }
                 Divider()
             }
         }
+        // Closed last time, with the number still in the menu bar, does not mean closed for good.
+        .defaultLaunchBehavior(.presented)
+        MenuBarExtra(isInserted: Binding(get: { menuBar != .off }, set: { if !$0 { menuBar = .off } })) {
+            MenuPanel().environment(model).environment(meter)
+        } label: {
+            MenuNumber(shows: menuBar).environment(model).environment(meter)
+        }
+        .menuBarExtraStyle(.window)
         // Not a Settings scene: macOS would add a second menu item, called Settings, for the same window.
         Window("Appearance", id: AppearanceView.window) { AppearanceView() }
             .windowResizability(.contentSize).defaultPosition(.center).commandsRemoved()

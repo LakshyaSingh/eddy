@@ -16,7 +16,7 @@ private let now = Date(timeIntervalSince1970: 1_798_200_000)
 @Test func readsLiveCodexLimits() throws {
     let out = #"{"id":1,"result":{}}"# + "\n" + #"{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":79,"windowDurationMins":43200,"resetsAt":1800559519},"secondary":null,"planType":"go"},"rateLimitResetCredits":{"availableCount":1,"credits":[{"status":"available","expiresAt":1798258869}]}}}"#
     let r = try #require(LimitReader.codexLive(out))
-    #expect(r.limits == [Limit(name: "Monthly", used: 0.79, resets: Date(timeIntervalSince1970: 1_800_559_519))])
+    #expect(r.limits == [Limit(name: "Monthly", used: 0.79, resets: Date(timeIntervalSince1970: 1_800_559_519), minutes: 43200)])
     #expect(r.plan == "Go" && r.gifts == 1 && r.giftEnds == Date(timeIntervalSince1970: 1_798_258_869))
     #expect(LimitReader.codexLive(#"{"id":2,"error":{"message":"not signed in"}}"#) == nil)
 }

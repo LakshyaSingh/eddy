@@ -83,7 +83,38 @@ public struct Slice: Identifiable, Sendable {
     }
 }
 
+/// One session, or the part of it that falls in a selection.
+public struct SessionSummary: Identifiable, Sendable {
+    public let id: String
+    public var totals = Totals()
+    public var first = Date.distantFuture
+    public var last = Date.distantPast
+    /// Cost per model and per effort.
+    public var models: [String: Totals] = [:]
+    public var efforts: [String: Totals] = [:]
+    /// The part of the cost that subagents ran up.
+    public var helpers = 0.0
+    public init(id: String) { self.id = id }
+}
+
 public enum Analytics {
+    public static func sessions(_ entries: some Sequence<Entry>) -> [SessionSummary] {
+        var out: [String: SessionSummary] = [:]
+        for e in entries {
+            var s = out.removeValue(forKey: e.session) ?? SessionSummary(id: e.session)
+            s.totals.add(e)
+            s.first = min(s.first, e.time)
+            s.last = max(s.last, e.time)
+            if !e.model.isEmpty {
+                s.models[e.model, default: Totals()].add(e)
+                s.efforts[e.effort, default: Totals()].add(e)
+            }
+            if e.isSubagent { s.helpers += e.cost }
+            out[e.session] = s
+        }
+        return Array(out.values)
+    }
+
     public static func totals(_ entries: some Sequence<Entry>) -> Totals {
         var t = Totals()
         for e in entries { t.add(e) }

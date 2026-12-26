@@ -67,6 +67,7 @@ public actor PromptStore {
         return [".claude/projects", ".config/claude/projects"].flatMap { files($0, [".jsonl"]) }.map { (.claude, $0) }
             + [".codex/sessions", ".codex/archived_sessions"].flatMap { files($0, [".jsonl", ".jsonl.zst"]) }.map { (.codex, $0) }
             + files(".grok/agent-host-daemon/projects", [".jsonl"]).filter { $0.path.contains("/agent-transcripts/") }.map { (.grok, $0) }
+            + files(".grok/sessions", ["updates.jsonl"]).map { (.grok, $0) }
     }
 
     private static func read(_ agent: Agent, _ url: URL, _ file: File) -> File? {
@@ -107,17 +108,20 @@ public actor PromptStore {
                 guard let plain = try? Zstd.decompress(data) else { return nil }
                 data = plain
             }
-            var native = true, n = 0
+            var native = true, n = 0, named = false, replay = CodexReader.Replay()
             _ = Lines.forEach(in: data) { line in
                 guard line.contains("\"session_meta\"") || line.contains("\"task_started\"") || line.contains("\"role\":\"user\""),
                       let d = line.json, let p = d["payload"] as? [String: Any] else { return }
                 switch (d["type"] as? String, p["type"] as? String) {
                 case ("session_meta", _):
+                    guard !named else { return }
+                    named = true
                     session = p["id"] as? String ?? session
+                    replay = CodexReader.Replay(p, at: parseTime(d["timestamp"] as? String) ?? 0)
                     if (p["source"] as? [String: Any])?["subagent"] != nil { native = false }
                 case ("event_msg", "task_started"): native = !(p["turn_id"] as? String ?? "").hasPrefix("external-import")
                 case ("response_item", "message"):
-                    guard native, p["role"] as? String == "user", let time = parseTime(d["timestamp"] as? String) else { return }
+                    guard native, p["role"] as? String == "user", let time = parseTime(d["timestamp"] as? String), !replay.covers(time) else { return }
                     for b in p["content"] as? [[String: Any]] ?? [] {
                         guard let text = b["text"] as? String, !text.drop(while: \.isWhitespace).hasPrefix("# AGENTS") else { continue }
                         n += 1
@@ -127,6 +131,13 @@ public actor PromptStore {
                 }
             }
         case .grok:
+            if url.lastPathComponent == "updates.jsonl" {
+                session = url.deletingLastPathComponent().lastPathComponent
+                // Nobody typed what a session told its helper.
+                if GrokStores.isHelper(url) { return f }
+                for p in GrokStores.prompts(data) { add("grok-\(session)-\(p.n)", p.time, p.text) }
+                return f
+            }
             var time = f.modified, n = 0
             _ = Lines.forEach(in: data) { line in
                 guard let d = line.json, d["role"] as? String == "user" else { return }
