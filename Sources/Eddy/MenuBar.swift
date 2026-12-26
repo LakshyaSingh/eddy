@@ -75,40 +75,55 @@ struct MenuPanel: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage(MenuBar.key) private var shows = MenuBar.spend
     @AppStorage(Appearance.key) private var look = Appearance.system
+    @AppStorage(PanelPart.key) private var left = ""
+    @State private var editing = false
     @State private var recent: [SessionSummary] = []
+
+    private var hidden: Set<PanelPart> { PanelPart.hidden(left) }
+    private func has(_ part: PanelPart) -> Bool { !hidden.contains(part) }
+    private func set(_ part: PanelPart, _ on: Bool) {
+        var all = hidden
+        if on { all.remove(part) } else { all.insert(part) }
+        withAnimation(.smooth(duration: 0.25)) { left = PanelPart.saved(all) }
+    }
 
     var body: some View {
         let now = Date.now
         VStack(spacing: 10) {
-            today
+            // At the top, so it is in reach on a small screen as well.
+            if editing {
+                HStack {
+                    Text("Remove what you don’t need.").font(.system(size: 13)).foregroundStyle(Theme.quiet)
+                    Spacer()
+                    Button("Done") { withAnimation(.smooth(duration: 0.25)) { editing = false } }.buttonStyle(PanelButton(strong: true)).frame(width: 72).keyboardShortcut(.defaultAction)
+                }
+                .padding(.leading, 14).padding(.bottom, 4)
+            }
+            if has(.spend) || has(.buttons) || has(.month) && (editing || app.pace.monthEnd > 0) { today }
             let limits = meter.board.readings.flatMap { r in r.limits.map { (reading: r, limit: $0.at(now)) } }
-            if !limits.isEmpty {
+            if has(.limits), editing || !limits.isEmpty {
                 VStack(alignment: .leading, spacing: 13) {
+                    if limits.isEmpty { nothing("Limits show up here once Codex or Grok Build reports them.") }
                     ForEach(Array(limits.enumerated()), id: \.offset) { _, l in row(l.reading, l.limit, now) }
                 }
-                .group()
+                .group().part(.limits, editing, act)
             }
-            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow {
-                    PanelSwitch(title: "Reset Alerts", state: meter.notifies ? "On" : "Off", symbol: "bell.fill", move: .ring, on: meter.notifies, help: "A notification when a limit you nearly used up starts over") { meter.setNotifies(!meter.notifies) }
-                    PanelSwitch(title: "Background", state: meter.watches ? "On" : "Off", symbol: "clock.arrow.circlepath", move: .spin, on: meter.watches, help: "Keeps checking your limits every 15 minutes while Eddy is closed") { meter.setWatches(!meter.watches) }
-                }
-                GridRow {
-                    PanelSwitch(title: "Menu Bar", state: shows == .limit ? "Limit" : "Spend", symbol: shows == .limit ? "gauge.with.dots.needle.67percent" : "dollarsign", move: shows == .limit ? .hop : .hop, on: nil, help: "What stands in the menu bar: today’s spend or your tightest limit") { shows = shows == .limit ? .spend : .limit }
-                    PanelSwitch(title: "Appearance", state: look.title, symbol: look == .system ? "circle.lefthalf.filled" : look == .light ? "sun.max.fill" : "moon.fill", move: .spin, on: nil, help: "Light, dark, or the same as your Mac") {
-                        look = look == .system ? .light : look == .light ? .dark : .system
-                        look.apply()
-                    }
-                }
+            let switches = PanelPart.switches.filter(has)
+            ForEach(Array(stride(from: 0, to: switches.count, by: 2)), id: \.self) { i in
+                HStack(spacing: 10) { ForEach(switches[i..<min(i + 2, switches.count)]) { panelSwitch($0).part($0, editing, act) } }
             }
             if let problem = meter.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).group()
             }
-            if !recent.isEmpty { sessions }
-            footer
+            if has(.sessions), editing || !recent.isEmpty { sessions.part(.sessions, editing, act) }
+            if editing {
+                if has(.updates) { LiveButton("Check for Updates", "arrow.down.circle", .drop) {}.buttonStyle(PanelButton()).part(.updates, true, act) }
+                adding
+            } else if ownFooter { footer }
         }
         .padding(12)
         .frame(width: 340)
+        .onDisappear { editing = false }
         .task { await app.wake(); if meter.checked.distance(to: .now) > 120 { await meter.refresh() } }
         .task(id: app.version) {
             let entries = Analytics.within(app.visible, DateInterval(start: .now.addingTimeInterval(-14 * 86400), end: .now.addingTimeInterval(60)))
@@ -116,43 +131,104 @@ struct MenuPanel: View {
         }
     }
 
-    private var today: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 44, height: 44).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("\(Format.money(app.pace.today)) today").font(.system(size: 19, weight: .bold)).tracking(-0.4).monospacedDigit().foregroundStyle(Theme.ink).contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(app.pace.usual > 0 ? "Usually \(Format.money(app.pace.usual)) by now" : "No earlier days to compare").font(.system(size: 12)).foregroundStyle(Theme.quiet).lineLimit(1).minimumScaleFactor(0.85)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                MiniBars(values: fortnight).frame(width: 66, height: 34).help("The last 14 days")
-            }
-            .accessibilityElement(children: .combine)
-            HStack(spacing: 8) {
-                LiveButton("Open Eddy", "macwindow", .hop) { show() }
-                LiveButton("Refresh", "arrow.clockwise", .spin) { Task { await app.refresh() }; Task { await meter.refresh() } }
-            }
-            .buttonStyle(PanelButton())
-            if app.pace.monthEnd > 0 {
-                VStack(spacing: 6) {
-                    GeometryReader { g in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.track)
-                            Capsule().fill(Theme.accent).frame(width: max(5, g.size.width * min(1, app.pace.month / app.pace.monthEnd)))
+    private func act(_ act: PartAction) {
+        switch act {
+        case .remove(let part): set(part, false)
+        case .customize: withAnimation(.smooth(duration: 0.25)) { editing = true }
+        }
+    }
+
+    private func nothing(_ text: String) -> some View { Text(text).font(.system(size: 12)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true) }
+
+    /// What was removed, ready to come back.
+    @ViewBuilder private var adding: some View {
+        let gone = PanelPart.allCases.filter(hidden.contains)
+        if !gone.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Removed").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.quiet)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+                    ForEach(gone) { part in
+                        Button { set(part, true) } label: {
+                            HStack(spacing: 7) {
+                                Image(systemName: "plus.circle.fill").font(.system(size: 15)).foregroundStyle(.white, Theme.accent)
+                                Text(part.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.85)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 8).frame(height: 30).panelTint(.capsule).contentShape(.capsule)
                         }
+                        .buttonStyle(PressStyle()).accessibilityLabel("Add \(part.title)")
                     }
-                    .frame(height: 5)
-                    HStack {
-                        Text("\(Date.now.formatted(.dateTime.month(.wide))) \(Format.money(app.pace.month))")
-                        Spacer()
-                        Text("On pace for \(Format.money(app.pace.monthEnd))")
-                    }
-                    .font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.quiet)
                 }
-                .accessibilityElement(children: .combine)
+            }
+            .group()
+        }
+    }
+
+    @ViewBuilder private func panelSwitch(_ part: PanelPart) -> some View {
+        switch part {
+        case .alerts: PanelSwitch(title: part.title, state: meter.notifies ? "On" : "Off", symbol: "bell.fill", move: .ring, on: meter.notifies, help: "A notification when a limit you nearly used up starts over") { meter.setNotifies(!meter.notifies) }
+        case .background: PanelSwitch(title: part.title, state: meter.watches ? "On" : "Off", symbol: "clock.arrow.circlepath", move: .spin, on: meter.watches, help: "Keeps checking your limits every 15 minutes while Eddy is closed") { meter.setWatches(!meter.watches) }
+        case .menuBar: PanelSwitch(title: part.title, state: shows == .limit ? "Limit" : "Spend", symbol: shows == .limit ? "gauge.with.dots.needle.67percent" : "dollarsign", move: .hop, on: nil, help: "What stands in the menu bar: today’s spend or your tightest limit") { shows = shows == .limit ? .spend : .limit }
+        default:
+            PanelSwitch(title: part.title, state: look.title, symbol: look == .system ? "circle.lefthalf.filled" : look == .light ? "sun.max.fill" : "moon.fill", move: .spin, on: nil, help: "Light, dark, or the same as your Mac") {
+                look = look == .system ? .light : look == .light ? .dark : .system
+                look.apply()
             }
         }
+    }
+
+    private var today: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if has(.spend) { spend.part(.spend, editing, act) }
+            if has(.buttons) {
+                HStack(spacing: 8) {
+                    LiveButton("Open Eddy", "macwindow", .hop) { show() }
+                    LiveButton("Refresh", "arrow.clockwise", .spin, action: refresh)
+                    if !editing, !ownFooter { more }
+                }
+                .buttonStyle(PanelButton()).part(.buttons, editing, act)
+            }
+            if has(.month), editing || app.pace.monthEnd > 0 { month.part(.month, editing, act) }
+        }
         .group()
+    }
+
+    private func refresh() { Task { await app.refresh() }; Task { await meter.refresh() } }
+
+    private var spend: some View {
+        HStack(spacing: 12) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 44, height: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(Format.money(app.pace.today)) today").font(.system(size: 19, weight: .bold)).tracking(-0.4).monospacedDigit().foregroundStyle(Theme.ink).contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.7)
+                Text(app.pace.usual > 0 ? "Usually \(Format.money(app.pace.usual)) by now" : "No earlier days to compare").font(.system(size: 12)).foregroundStyle(Theme.quiet).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            // Otherwise a tall panel makes the headline smaller.
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            MiniBars(values: fortnight).frame(width: 66, height: 34).help("The last 14 days")
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var month: some View {
+        if app.pace.monthEnd <= 0 { nothing("This month shows up here once you have used an agent.") } else {
+            VStack(spacing: 6) {
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.track)
+                        Capsule().fill(Theme.accent).frame(width: max(5, g.size.width * min(1, app.pace.month / app.pace.monthEnd)))
+                    }
+                }
+                .frame(height: 5)
+                HStack {
+                    Text("\(Date.now.formatted(.dateTime.month(.wide))) \(Format.money(app.pace.month))")
+                    Spacer()
+                    Text("On pace for \(Format.money(app.pace.monthEnd))")
+                }
+                .font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.quiet)
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 
     private var sessions: some View {
@@ -163,6 +239,7 @@ struct MenuPanel: View {
                 Button("Show All") { app.go(to: .sessions); show() }.buttonStyle(.plain).foregroundStyle(Theme.accent)
             }
             .font(.system(size: 12, weight: .semibold)).padding(.bottom, 3)
+            if recent.isEmpty { nothing("Your last sessions show up here.").padding(.bottom, 6) }
             ForEach(recent) { s in
                 RecentRow(session: s) { app.openSession = s.id; show() }
             }
@@ -170,18 +247,36 @@ struct MenuPanel: View {
         .group(bottom: 8)
     }
 
+    /// Without the update button, the ••• moves up beside Open Eddy, and the row at the bottom goes. One of the two is always there.
+    private var ownFooter: Bool { has(.updates) || !has(.buttons) || updater.release != nil }
+
     private var footer: some View {
         HStack(spacing: 8) {
-            if let r = updater.release { LiveButton("Update to \(r.version)", "arrow.down.circle.fill", .drop) { show(UpdateView.window) } } else {
-                LiveButton("Check for Updates", "arrow.down.circle", .drop) { show(UpdateView.window); Task { await updater.check() } }
-            }
-            Menu {
-                Button("Remove from Menu Bar", action: remove)
-                Button("Quit Eddy") { NSApp.terminate(nil) }
-            } label: { Image(systemName: "ellipsis").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 34, height: 34).background(Theme.ink.opacity(0.08), in: .circle).contentShape(.circle) }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
+            // An update that is ready shows either way.
+            if let r = updater.release { LiveButton("Update to \(r.version)", "arrow.down.circle.fill", .drop) { show(UpdateView.window) } }
+            else if has(.updates) { LiveButton("Check for Updates", "arrow.down.circle", .drop, action: update).part(.updates, false, act) }
+            else { LiveButton("Open Eddy", "macwindow", .hop) { show() } }
+            more
         }
         .buttonStyle(PanelButton())
+    }
+
+    private func update() { show(UpdateView.window); Task { await updater.check() } }
+
+    private var more: some View {
+        Menu {
+            Button("Customize…") { act(.customize) }
+            Divider()
+            if !has(.buttons) {
+                Button("Open Eddy") { show() }
+                Button("Refresh", action: refresh)
+            }
+            if !has(.updates) { Button("Check for Updates…", action: update) }
+            if !has(.buttons) || !has(.updates) { Divider() }
+            Button("Remove from Menu Bar", action: remove)
+            Button("Quit Eddy") { NSApp.terminate(nil) }
+        } label: { Image(systemName: "ellipsis").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink).frame(width: 34, height: 34).background(Theme.ink.opacity(0.08), in: .circle).contentShape(.circle) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
     }
 
     private var fortnight: [Double] {
@@ -218,7 +313,28 @@ struct MenuPanel: View {
     }
 }
 
+private enum PartAction { case remove(PanelPart), customize }
+
 private extension View {
+    /// Something that can be taken out of the panel: with the minus while customizing, or with a right-click at any time.
+    func part(_ part: PanelPart, _ editing: Bool, _ act: @escaping (PartAction) -> Void) -> some View {
+        allowsHitTesting(!editing).accessibilityHidden(editing)
+            .overlay(alignment: .topLeading) {
+                if editing {
+                    Button { act(.remove(part)) } label: {
+                        Image(systemName: "minus").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white).frame(width: 20, height: 20).background(Color(white: 0.42), in: .circle)
+                            .overlay { Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.5) }.padding(5).contentShape(.circle)
+                    }
+                    .buttonStyle(PressStyle()).offset(x: -10, y: part == .month ? -17 : -10).help("Remove \(part.title)").accessibilityLabel("Remove \(part.title)").transition(.scale.combined(with: .opacity))
+                }
+            }
+            .contextMenu {
+                if !editing {
+                    Button("Remove \(part.title)") { act(.remove(part)) }
+                    Button("Customize…") { act(.customize) }
+                }
+            }
+    }
     /// One group of things in the panel. The panel itself is glass, so this is only a tint on it.
     func group(bottom: CGFloat = 14) -> some View {
         padding(.horizontal, 14).padding(.top, 14).padding(.bottom, bottom)
@@ -231,13 +347,14 @@ private extension View {
 }
 
 private struct PanelButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
+    var strong = false
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, strong: strong) }
     private struct Face: View {
-        let configuration: Configuration
+        let configuration: Configuration, strong: Bool
         @State private var over = false
         var body: some View {
-            configuration.label.font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                .frame(maxWidth: .infinity).frame(height: 34)
+            configuration.label.font(.system(size: 13, weight: .semibold)).foregroundStyle(strong ? .white : Theme.ink).lineLimit(1)
+                .frame(maxWidth: .infinity).frame(height: 34).background(strong ? Theme.accent : .clear, in: .capsule)
                 .panelTint(.capsule, over ? 0.13 : 0.08).contentShape(.capsule)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1).animation(.smooth(duration: 0.15), value: configuration.isPressed)
                 .onHover { over = $0 }

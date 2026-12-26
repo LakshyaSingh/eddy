@@ -129,4 +129,6 @@ Nothing is installed until you press Update Now. Eddy then downloads the disk im
 
 ## Menu bar
 
+You choose what the panel under it shows: open •••, then Customize, or right-click a part to remove it. Removed parts are remembered on this Mac. Remove the update button and an update that is ready still shows up.
+
 While Eddy stands in the menu bar, closing the window leaves it running without an icon in the Dock. With nothing there, closing the window quits Eddy. Eddy does not start by itself when you log in. When the menu bar shows your tightest limit, the water in the icon stands as high as the part you have used.

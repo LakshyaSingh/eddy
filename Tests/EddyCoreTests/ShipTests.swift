@@ -233,3 +233,12 @@ private func reply(_ id: String, _ prompt: Int, session: String = "s", effort: S
     #expect(got)
     _ = watcher
 }
+
+@Test func panelRemembersWhatWasLeftOut() {
+    #expect(PanelPart.hidden("").isEmpty)
+    #expect(PanelPart.saved([.updates, .limits]) == "limits,updates")
+    #expect(PanelPart.hidden("limits,updates") == [.limits, .updates])
+    // A part that an older or newer version does not know is skipped.
+    #expect(PanelPart.hidden("limits,gone") == [.limits])
+    #expect(PanelPart.hidden(PanelPart.saved(Set(PanelPart.allCases))) == Set(PanelPart.allCases))
+}

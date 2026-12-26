@@ -1,4 +1,7 @@
-## Eddy 2.5.1
+## Eddy 2.6
+
+### New
+- **A menu bar panel with only what you want.** Open •••, choose Customize and remove the parts you don't use. The panel gets shorter, and you can add everything back at any time. You can also right-click a part to remove it.
 
 ### Fixed
-- The menu bar panel shows what you usually spend by this time of day in full. The end of the line was cut off.
+- Today's spend keeps its size when the panel is tall.

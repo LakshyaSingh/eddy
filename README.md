@@ -32,7 +32,7 @@ Eddy shows how much of each limit is used and whether it should last at the pace
 
 ### Keep an eye on it from the menu bar
 
-Today's spend, this month's pace, your limits and your last sessions, one click away while you work.
+Today's spend, this month's pace, your limits and your last sessions, one click away while you work. Keep only the parts you want: open •••, then Customize.
 
 ![The menu bar panel, in light and dark](docs/menubar.jpg)
 
