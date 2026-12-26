@@ -239,7 +239,9 @@ public actor LogScanner {
         var connectors: [String: String] = [:], lastUse: [String: Double] = [:]
         for f in files {
             connectors.merge(f.start?.names ?? [:]) { $1 }
-            lastUse.merge(f.lastUse ?? [:], uniquingKeysWith: max)
+            // Only Claude Code lists what a session started with, so only its own use counts there.
+            if f.agent == .claude { lastUse.merge(f.lastUse ?? [:], uniquingKeysWith: max) }
+            for (what, time) in f.lastUse ?? [:] { library.lastUse["\(f.agent.rawValue) \(what)", default: .distantPast] = max(library.lastUse["\(f.agent.rawValue) \(what)"] ?? .distantPast, Date(timeIntervalSince1970: time)) }
         }
 
         var unpriced = Set<String>()

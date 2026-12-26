@@ -267,6 +267,14 @@ private let answer = #"{"report":\#(report),"skills":[{"name":"Ship It","title":
     try put("public/favicon.ico"); #expect(found() == "public/favicon.ico")
     try put("app/icon.png"); #expect(found() == "app/icon.png")
     try put("Resources/AppIcon-dark.icns"); try put("Resources/AppIcon.icns"); #expect(found() == "Resources/AppIcon.icns")
+    // Between drafts, the one called AppIcon is the one in use, and an edit inside it counts as a change.
+    let drafts = f.appending(path: "drafts")
+    for n in ["Design/Blue.icon", "Support/AppIcon.icon"] { try FileManager.default.createDirectory(at: drafts.appending(path: n), withIntermediateDirectories: true) }
+    let used = drafts.appending(path: "Support/AppIcon.icon")
+    #expect(IconFinder.find(in: drafts)?.lastPathComponent == "AppIcon.icon")
+    try Data("{}".utf8).write(to: used.appending(path: "icon.json"))
+    try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(500)], ofItemAtPath: used.appending(path: "icon.json").path)
+    #expect(IconFinder.changed(used)! > Date.now.addingTimeInterval(400))
     #expect(IconFinder.isGuarded("/Users/jo/Documents/a", home: "/Users/jo") && !IconFinder.isGuarded("/Users/jo/code/a", home: "/Users/jo"))
 }
 

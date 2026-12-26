@@ -50,7 +50,7 @@ Open Improve and compare two weeks, two months or any dates. Eddy tells you what
 
 ### Stop paying for what you don't use
 
-Every session carries skills and connectors along, used or not. Eddy shows what loads before you type a word, what that costs, and what you haven't touched in 60 days.
+Every session carries skills and connectors along, used or not. Eddy shows what loads before you type a word, what that costs, and what you haven't touched in 60 days. Go through the list, pick what you don't need, and Eddy switches it off in Claude Code, Codex or Grok Build. Nothing is deleted, and one click brings it all back.
 
 ![Lighter Start: what loads before you type, month by month](docs/start.jpg)
 
@@ -79,6 +79,7 @@ After that, Eddy keeps itself current: it looks for a new version once a day and
 ## Your data stays yours
 
 - Your sessions are read on your Mac and stay there. Eddy never changes them.
+- Eddy changes your agents' settings only when you pick something in Lighter Start and press Switch Off. It keeps a copy of the settings first.
 - By itself, Eddy only downloads a public price list and checks for new versions. Both can be turned off.
 - Your prompts go to an AI only if you press Analyze, to the one you choose, after you can read the whole request.
 

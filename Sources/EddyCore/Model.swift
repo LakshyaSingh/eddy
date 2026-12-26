@@ -90,7 +90,7 @@ struct FileRecord: Codable {
     // Added later, so optional: records of logs an agent has since deleted lack them and must stay readable.
     /// The version of the readers that made this record. A log still on disk is read again when they learn something new.
     var reader: Int?
-    static let currentReader = 5
+    static let currentReader = 6
     /// Several files can describe one Grok session. The highest rank that has token counts speaks for it.
     var rank: Int?
     /// The session this one was forked from, and when. What came before is a copy.
@@ -230,5 +230,7 @@ public struct Library: Sendable {
     public var scanned = Date.distantPast
     /// What sessions loaded before the first reply, oldest first.
     public var starts: [SessionStart] = []
+    /// When each agent last used a skill ("claude skill:name") or a tool server ("codex server:name"), as far as its logs tell.
+    public var lastUse: [String: Date] = [:]
     public init() {}
 }

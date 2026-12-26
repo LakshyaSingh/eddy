@@ -34,16 +34,24 @@ public enum IconFinder {
 
     static func score(_ name: String) -> Int? {
         let stem = (name as NSString).deletingPathExtension, plain = stem.contains("dark") || stem.contains("light") || stem.contains("tinted") ? 0 : 4
+        // Drafts can lie next to the one that is used.
+        let used = stem == "appicon" ? 3 : 0
         switch (name as NSString).pathExtension {
-        case "icns": return 100 + plain
-        case "appiconset": return 98 + plain
-        case "icon": return 90 + plain
+        case "icns": return 100 + plain + used
+        case "appiconset": return 98 + plain + used
+        case "icon": return 90 + plain + used
         case "png", "svg", "ico", "webp":
             if ["appicon", "app-icon", "icon-1024", "icon-512", "icon512", "icon-512x512"].contains(stem) { return 80 }
             if ["icon", "apple-touch-icon", "apple-icon", "icon128", "icon-192", "logo"].contains(stem) { return 70 }
             return stem == "favicon" ? 55 : nil
         default: return nil
         }
+    }
+
+    /// When an icon last changed. Some are folders of layers, so this looks at what is in them too.
+    public static func changed(_ url: URL) -> Date? {
+        let inside = (FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.contentModificationDateKey])?.allObjects as? [URL]) ?? []
+        return ([url] + inside).compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.max()
     }
 
     /// Folders macOS guards: looking inside makes it ask you first.

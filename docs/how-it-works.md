@@ -27,7 +27,7 @@ Breakdown holds Projects, Models and Rhythm. Improve holds Insights, Before & Af
 | Codex | `~/.codex/sessions` and `~/.codex/archived_sessions` |
 | Grok Build | `~/.grok`: `agent-host`, `sessions`, `logs/unified.jsonl` and the older `agent-host-daemon` |
 
-These folders are only read. Eddy keeps its own cache in `~/Library/Application Support/Eddy`, so usage it has already seen stays in the charts after an agent deletes old logs. Deleting that folder resets it.
+These folders are only read, with one exception that you start yourself: what you switch off in Lighter Start is written to `~/.claude/settings.json`, `~/.codex/config.toml` or `~/.grok/config.toml`. Eddy changes only the lines it needs and first saves a copy of the file in `settings before` in its own folder. `switched-off.json` there remembers how to switch things back on. Eddy keeps its own cache in `~/Library/Application Support/Eddy`, so usage it has already seen stays in the charts after an agent deletes old logs. Deleting that folder resets it, so switch things back on first.
 
 Skills and reports are saved in `library.json` in the same folder.
 

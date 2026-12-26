@@ -1,6 +1,9 @@
-## Eddy 2.4
+## Eddy 2.5
 
 ### New
-- **A proper welcome.** The first time you open Eddy, a glass of water fills up with your sessions. Stir it with the pointer, pop the bubbles with your own numbers, pick your look, and get your own Eddy card. It takes half a minute, and you can skip it at any time.
-- **See it again, or for the first time.** If you already use Eddy, choose Help › Welcome to Eddy.
-- **A new download window.** A current now carries Eddy into your Applications folder.
+- **Switch off what you don't use.** Lighter Start now has a list of the plugins, skills and tool servers your agents load. Each one says what it is, when you last used it and what you'd miss without it. Pick what to switch off, and Eddy does the rest in Claude Code, Codex and Grok Build.
+- **Always a way back.** Nothing is deleted. Eddy keeps a copy of your settings, and one click switches everything back on.
+- **See if it helped.** For Claude Code, Eddy compares how your sessions started before and after.
+
+### Fixed
+- Projects show their new icon after you change it.

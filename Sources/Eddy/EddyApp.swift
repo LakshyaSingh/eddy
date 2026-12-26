@@ -65,7 +65,9 @@ struct EddyApp: App {
                 .environment(updater)
                 .frame(minWidth: 940, minHeight: 640)
                 // Several pages show them. Looks again only when there is a new project.
-                .task(id: model.library.folders.count) { await icons.load(model.library) }
+                .task(id: model.library.folders.count) {
+                    while !Task.isCancelled { await icons.load(model.library); try? await Task.sleep(for: .seconds(86401)) }
+                }
         }
         .defaultSize(width: 1240, height: 860)
         .onChange(of: phase) { Task { if phase == .active { await model.wake() } else { await model.rest() } } }

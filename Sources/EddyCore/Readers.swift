@@ -157,6 +157,24 @@ enum ClaudeReader {
     }
 }
 
+/// Finds the skills and tool servers a call mentions. Codex and Grok Build don't name them in a field of their own.
+enum Used {
+    nonisolated(unsafe) private static let skill = #/skills/([A-Za-z0-9._-]+)/SKILL\.md/#
+    nonisolated(unsafe) private static let server = #/mcp__([A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)__/#
+    nonisolated(unsafe) private static let namespace = #/"namespace":\s?"([^"]+)"/#
+    nonisolated(unsafe) private static let stamp = #/"timestamp":\s?"([^"]+)"/#
+
+    static func note(_ line: UnsafeRawBufferPointer, at time: Double? = nil, into r: inout FileRecord) {
+        guard line.contains("SKILL.md") || line.contains("mcp__") || line.contains("\"namespace\"") else { return }
+        let s = String(decoding: line, as: UTF8.self)
+        guard let time = time ?? s.firstMatch(of: stamp).flatMap({ parseTime(String($0.1)) }) else { return }
+        for what in s.matches(of: skill).map({ "skill:" + $0.1 }) + s.matches(of: server).map({ "server:" + $0.1 }) + s.matches(of: namespace).map({ "server:" + $0.1.replacing("mcp__", with: "") }) {
+            r.lastUse = r.lastUse ?? [:]
+            r.lastUse![what] = max(r.lastUse![what] ?? 0, time)
+        }
+    }
+}
+
 // MARK: - Codex
 
 enum CodexReader {
@@ -178,6 +196,7 @@ enum CodexReader {
         }
 
         _ = Lines.forEach(in: data) { line in
+            if line.contains("tool_call\"") || line.contains("function_call\"") { Used.note(line, into: &r) }
             // Skip bulk rows (message bodies, tool output) before decoding.
             guard line.contains("\"session_meta\"") || line.contains("\"turn_context\"") || line.contains("\"token_") || line.contains("\"task_started\"")
                 || line.contains("\"role\":\"user\"") || line.contains("\"thread_settings_applied\"") else { return }
@@ -320,6 +339,7 @@ enum GrokReader {
         r.entries = []
         var time = fallback, n = 0
         r.offset = Lines.forEach(in: data) { line in
+            if line.contains("\"tool_use\"") { Used.note(line, at: time, into: &r) }
             guard let d = line.json, let role = d["role"] as? String else { return }
             let blocks = (d["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
             n += 1

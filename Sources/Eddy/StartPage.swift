@@ -6,7 +6,6 @@ struct StartPage: View {
     @Environment(AppModel.self) private var app
     @State private var chosen: Agent?
     @State private var carried = 0.0
-    @State private var skills: Set<String> = []
 
     var body: some View {
         let all = app.library.starts.filter { !app.hidden.contains($0.agent) }.sorted { $0.time < $1.time }
@@ -28,13 +27,13 @@ struct StartPage: View {
                 }
                 .fixedSize(horizontal: false, vertical: true).reveal(2)
             }
+            TidyCard().reveal(3)
             if let latest = (now.isEmpty ? mine : now).last(where: { !$0.parts.isEmpty }) {
-                Loose(start: latest, own: skills).reveal(3)
                 Contents(start: latest).reveal(3)
             } else if !mine.isEmpty {
                 Text("\(agent.name) records how much it loads, but not what.").font(.system(size: 14)).foregroundStyle(Theme.quiet).reveal(3)
             }
-            Text("Based on the first request of sessions that began from nothing. Grok Build isn’t covered, because its logs don’t show how a session starts.")
+            Text("Based on the first request of sessions that began from nothing. Grok Build’s logs don’t show how a session starts, so it has no numbers here.")
                 .font(.system(size: 13)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true).reveal(3)
         }
         .task(id: Key(built: app.version, agent: agent)) {
@@ -50,7 +49,6 @@ struct StartPage: View {
                 return sum
             }.value
         }
-        .task { skills = await Task.detached { Set(InstalledSkill.all().filter { $0.agents.contains(.claude) }.map(\.name)) }.value }
     }
 
     private struct Key: Equatable { let built: Int, agent: Agent }
@@ -97,46 +95,6 @@ private struct Carried: View {
             Text("Assumes it was read from the cache each time, which is the cheapest it can be. \(Format.plural(starts, "session")) started from nothing.").font(.system(size: 13)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxHeight: .infinity, alignment: .top).card()
-    }
-}
-
-/// Skills and connectors that are loaded every time but hardly used, by how they are removed.
-private struct Loose: View {
-    let start: SessionStart
-    let own: Set<String>
-    @State private var open: Set<String> = []
-
-    var body: some View {
-        let old = Date.now.addingTimeInterval(-60 * 86400)
-        let idle = start.parts.filter { ($0.kind == .skill || $0.kind == .connector) && ($0.lastUsed ?? .distantPast) < old }
-        let groups: [(name: String, how: String, parts: [StartPart])] = [
-            ("Connectors", "Turn them off with /mcp in Claude Code, or in the connector settings of the Claude app. A few belong to the app itself and stay.", idle.filter { $0.kind == .connector }),
-            ("Your own skills", "Move their folders out of ~/.claude/skills. Or add “disable-model-invocation: true” to the top of a SKILL.md: it then loads only when you type its name.", idle.filter { $0.kind == .skill && own.contains($0.name) }),
-            ("Skills from plugins", "Turn off the plugin with /plugin, if you use none of its skills.", idle.filter { $0.kind == .skill && !own.contains($0.name) && $0.name.contains(":") }),
-        ].filter { !$0.parts.isEmpty }
-        let sum = groups.flatMap(\.parts).reduce(0) { $0 + $1.tokens }
-        if sum > 0 {
-            VStack(alignment: .leading, spacing: 16) {
-                CardTitle("What could go", "About \(Format.count(sum)) tokens are for things you haven’t used in 60 days.")
-                ForEach(groups, id: \.name) { g in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Theme.hairline.frame(height: 1)
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("\(g.name) (\(g.parts.count))").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
-                            Spacer()
-                            Text("About \(Format.count(g.parts.reduce(0) { $0 + $1.tokens }))").font(.system(size: 14, weight: .medium)).monospacedDigit().foregroundStyle(Theme.ink)
-                        }
-                        .padding(.top, 8)
-                        Text(g.how).font(.system(size: 13)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                        ForEach(open.contains(g.name) ? g.parts : Array(g.parts.prefix(4))) { PartRow(part: $0) }
-                        if g.parts.count > 4 {
-                            Button(open.contains(g.name) ? "Show fewer" : "Show all \(g.parts.count)") { if open.remove(g.name) == nil { open.insert(g.name) } }.buttonStyle(.plain).foregroundStyle(Theme.accent).font(.system(size: 13))
-                        }
-                    }
-                }
-            }
-            .card()
-        }
     }
 }
 

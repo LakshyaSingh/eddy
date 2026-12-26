@@ -10,7 +10,10 @@ final class ProjectIcons {
     /// macOS asks before an app looks into Documents, Desktop or Downloads, so Eddy does so only after you press the button.
     private(set) var allowed = UserDefaults.standard.bool(forKey: "projectIcons")
     private var tried = Set(UserDefaults.standard.stringArray(forKey: "projectIconsTried") ?? [])
+    /// Icons you picked yourself. They stay, whatever the project does.
+    private var chosen = Set(UserDefaults.standard.stringArray(forKey: "projectIconsChosen") ?? [])
     private var loaded = false
+    private var renewed = Date.distantPast
 
     private static var folder: URL { LogScanner.supportFolder.appending(path: "icons") }
     private static func file(_ project: String) -> URL {
@@ -37,6 +40,7 @@ final class ProjectIcons {
             loaded = true
             for name in names { if let i = NSImage(contentsOf: Self.file(name)) { images[name] = i } }
         }
+        await renew(library)
         let missing = names.filter { images[$0] == nil && !tried.contains($0) }
         guard !missing.isEmpty else { return }
         looking = true
@@ -51,6 +55,24 @@ final class ProjectIcons {
         tried.formUnion(missing.filter { !held.contains($0) })
         UserDefaults.standard.set(tried.sorted(), forKey: "projectIconsTried")
         looking = false
+    }
+
+    /// Once a day, icons that changed in their project since they were saved are read again.
+    private func renew(_ library: Library) async {
+        guard Date.now.timeIntervalSince(renewed) > 86400 else { return }
+        renewed = .now
+        looking = true
+        defer { looking = false }
+        for name in images.keys.sorted() where !chosen.contains(name) {
+            let paths = (library.folders[name] ?? []).filter { allowed || !IconFinder.isGuarded($0) }, file = Self.file(name)
+            let fresh = await Task.detached(priority: .utility) { () -> CGImage? in
+                guard let saved = IconFinder.changed(file), let found = paths.lazy.compactMap({ IconFinder.find(in: URL(filePath: $0)) }).first,
+                      let edited = IconFinder.changed(found), edited > saved else { return nil }
+                return Self.look(name, paths)
+            }.value
+            // It may have been picked or removed by hand in the meantime.
+            if let fresh, images[name] != nil, !chosen.contains(name) { keep(fresh, for: name) }
+        }
     }
 
     private nonisolated static func look(_ name: String, _ folders: [String]) -> CGImage? {
@@ -72,13 +94,19 @@ final class ProjectIcons {
         panel.message = "Choose an image or an app for “\(name)”."
         panel.prompt = "Use as Icon"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if let p = url.pathExtension == "app" ? Picture.draw(NSWorkspace.shared.icon(forFile: url.path)) : Picture.read(url) { keep(p, for: name) }
+        if let p = url.pathExtension == "app" ? Picture.draw(NSWorkspace.shared.icon(forFile: url.path)) : Picture.read(url) { keep(p, for: name); mark(name, true) }
+    }
+
+    private func mark(_ name: String, _ on: Bool) {
+        if on { chosen.insert(name) } else { chosen.remove(name) }
+        UserDefaults.standard.set(chosen.sorted(), forKey: "projectIconsChosen")
     }
 
     func remove(_ name: String) {
         withAnimation(Motion.settle) { images[name] = nil }
         try? FileManager.default.removeItem(at: Self.file(name))
         tried.insert(name)
+        mark(name, false)
         UserDefaults.standard.set(tried.sorted(), forKey: "projectIconsTried")
     }
 }
