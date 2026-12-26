@@ -52,7 +52,7 @@ Open Improve and compare two weeks, two months or any dates. Eddy tells you what
 
 Every session carries skills and connectors along, used or not. Eddy shows what loads before you type a word, what that costs, and what you haven't touched in 60 days. Go through the list, pick what you don't need, and Eddy switches it off in Claude Code, Codex or Grok Build. Nothing is deleted, and one click brings it all back.
 
-![Lighter Start: what loads before you type, month by month](docs/start.jpg)
+![Lighter Start: a list of what you could switch off, with what each thing does and how much it loads](docs/start.jpg)
 
 ### Teach it once
 
