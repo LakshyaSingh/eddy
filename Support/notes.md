@@ -1,4 +1,9 @@
-## Eddy 2.7.1
+## Eddy 2.8
 
-### Fixed
-- **macOS remembers what you allow.** Until now it could ask again after every update whether Eddy may look for project icons in Documents. It can ask one last time after this one.
+### New
+- **Charts you can feel.** On a trackpad with haptics, press and slide across a chart, the calendar or the hours of your day. Each step gives a light tap, and the ends a stronger one.
+- **Slide to choose.** Press and slide along tabs, periods and other choices, and let go on the one you want.
+- **Swipe through your year.** Two fingers sideways turn the cards of Your 2026.
+- The sidebar taps when it slides out at the left edge.
+
+Clicks and pointing never tap. To turn the taps off, choose View > Trackpad Taps.

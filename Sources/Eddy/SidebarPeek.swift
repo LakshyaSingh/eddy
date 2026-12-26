@@ -57,6 +57,7 @@ struct SidebarPeek: View {
             // Just passing through is not asking for it, nor is dragging something along the edge.
             try? await Task.sleep(for: .milliseconds(110))
             guard !Task.isCancelled, !out, near(14), NSEvent.pressedMouseButtons == 0, window?.attachedSheet == nil else { return }
+            Touch.bump()
             change(true)
             var away = 0
             while !Task.isCancelled, away < 4 {

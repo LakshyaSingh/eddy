@@ -43,6 +43,7 @@ struct EddyApp: App {
     @Environment(\.scenePhase) private var phase
     @Environment(\.openWindow) private var open
     @AppStorage(MenuBar.key) private var menuBar = MenuBar.spend
+    @AppStorage(Touch.key) private var haptics = true
 
     /// The menu bar needs both with the window closed, so neither belongs to the window.
     init() {
@@ -83,6 +84,8 @@ struct EddyApp: App {
                     let button = Button(page.title) { model.go(to: page) }
                     if let key = page.shortcut { button.keyboardShortcut(key) } else { button }
                 }
+                Divider()
+                Toggle("Trackpad Taps", isOn: $haptics)
                 Divider()
             }
         }

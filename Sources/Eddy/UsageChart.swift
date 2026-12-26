@@ -290,6 +290,7 @@ private struct Readout: View {
     let metric: Metric
     let open: (Date) -> Void
     @State private var picked: Int?
+    @State private var slid: Int?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -304,6 +305,19 @@ private struct Readout: View {
                         if hit != picked { picked = hit }
                     }
                     .onTapGesture { p in choose(Int(p.x / column)) }
+                    // Press and slide to feel your way along.
+                    .gesture(DragGesture(minimumDistance: 4)
+                        .onChanged { v in
+                            guard !data.dates.isEmpty else { return }
+                            let hit = min(max(Int(v.location.x / column), 0), data.dates.count - 1)
+                            Touch.slide(from: slid ?? picked, to: hit, of: data.dates.count, width: column)
+                            slid = hit
+                            if hit != picked { picked = hit }
+                        }
+                        .onEnded { v in
+                            slid = nil
+                            if !CGRect(origin: .zero, size: g.size).contains(v.location) { picked = nil }
+                        })
                 if let picked, data.dates.indices.contains(picked) {
                     let x = (CGFloat(picked) + 0.5) * column
                     if data.style == .running {

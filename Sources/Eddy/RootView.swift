@@ -87,9 +87,12 @@ private struct PageTabs: View {
     @Environment(AppModel.self) private var app
     let place: Place
     @Namespace private var space
+    @State private var slots = Slots<Page>()
+    @State private var sliding: Page?
 
     var body: some View {
-        HStack(spacing: 2) { ForEach(place.pages) { PageTab(page: $0, space: space) } }
+        HStack(spacing: 2) { ForEach(place.pages) { PageTab(page: $0, on: $0 == sliding ?? app.page, space: space).slot($0, slots) } }
+            .slides(place.pages, slots, from: app.page, at: $sliding) { app.go(to: $0) }
             .padding(4)
             .glassEffect(.regular, in: .capsule)
             .accessibilityElement(children: .contain).accessibilityLabel(place.title)
@@ -103,11 +106,10 @@ private struct PageTabs: View {
 
 private struct PageTab: View {
     @Environment(AppModel.self) private var app
-    let page: Page, space: Namespace.ID
+    let page: Page, on: Bool, space: Namespace.ID
     @State private var plays = 0
 
     var body: some View {
-        let on = app.page == page
         Button { withAnimation(.smooth(duration: 0.25)) { app.go(to: page) } } label: {
             HStack(spacing: 7) {
                 LiveDrawing(sketch: .page(page), plays: plays, size: 16)
@@ -131,22 +133,27 @@ private struct PeriodPicker: View {
     @Binding var span: Span
     let spans: [Span]
     @Namespace private var space
+    @State private var slots = Slots<Span>()
+    @State private var sliding: Span?
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(spans) { s in
+                let on = s == sliding ?? span
                 Button { withAnimation(.smooth(duration: 0.25)) { span = s } } label: {
                     Text(s.short)
-                        .font(.system(size: 12, weight: s == span ? .semibold : .medium))
-                        .foregroundStyle(s == span ? Theme.ink : Theme.quiet)
+                        .font(.system(size: 12, weight: on ? .semibold : .medium))
+                        .foregroundStyle(on ? Theme.ink : Theme.quiet)
                         .frame(width: 48, height: 26)
-                        .background { if s == span { Capsule().fill(Theme.ink.opacity(0.12)).matchedGeometryEffect(id: "lens", in: space) } }
+                        .background { if on { Capsule().fill(Theme.ink.opacity(0.12)).matchedGeometryEffect(id: "lens", in: space) } }
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(s == span ? .isSelected : [])
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .slot(s, slots)
             }
         }
+        .slides(spans, slots, from: span, at: $sliding) { span = $0 }
         .padding(.horizontal, 4)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityElement(children: .contain)
@@ -169,7 +176,7 @@ private struct AgentRow: View {
         let cost = agent.map { app.agentCosts[$0] ?? 0 } ?? app.agentCosts.values.reduce(0, +)
         Button {
             plays += 1
-            if let agent { if last { refused += 1 } else { app.toggle(agent) } } else { app.showAll() }
+            if let agent { if last { refused += 1; Touch.bump() } else { app.toggle(agent) } } else { app.showAll() }
         } label: {
             HStack(spacing: 7) {
                 HStack(spacing: 7) {

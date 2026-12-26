@@ -6,6 +6,10 @@ The details behind the [guide](../README.md): what is counted, where it is read,
 
 Breakdown holds Projects, Models and Rhythm. Improve holds Insights, Before & After, Lighter Start and Coach. Each opens on the tab you left it on. Every page is also in the View menu, most with a keyboard shortcut. With the sidebar collapsed, it slides out while the pointer rests at the left edge of the window.
 
+## Trackpad taps
+
+On a trackpad with haptics, press and slide across a chart, the hours of the day or the calendar: every step gives a light tap, the first and the last a stronger one. Tabs, periods and other choices slide the same way, and the one you let go on is chosen. Two fingers sideways turn the cards of your year. The sidebar taps when it slides out at the edge, and so does an agent that has to stay on. Pointing, clicking and the keyboard never tap. View > Trackpad Taps switches them off.
+
 ## How things are counted
 
 | | |

@@ -8,6 +8,8 @@ struct Segments<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(value: Value, title: String)]
     @Namespace private var space
+    @State private var slots = Slots<Value>()
+    @State private var sliding: Value?
     @Environment(\.accessibilityReduceMotion) private var still
 
     init(_ label: String, selection: Binding<Value>, options: [(Value, String)]) {
@@ -19,7 +21,7 @@ struct Segments<Value: Hashable>: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(options, id: \.value) { option in
-                let on = option.value == selection
+                let on = option.value == sliding ?? selection
                 Button { withAnimation(still ? nil : .smooth(duration: 0.25)) { selection = option.value } } label: {
                     Text(option.title)
                         .font(.system(size: 12, weight: on ? .semibold : .medium))
@@ -36,8 +38,10 @@ struct Segments<Value: Hashable>: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
+                .slot(option.value, slots)
             }
         }
+        .slides(options.map(\.value), slots, from: selection, at: $sliding) { selection = $0 }
         .padding(3)
         .background(Theme.ink.opacity(0.07), in: .capsule)
         .fixedSize()

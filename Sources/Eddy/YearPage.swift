@@ -11,6 +11,7 @@ struct YearPage: View {
     @State private var playing = true
     @State private var anchor = ShareAnchor.Box()
     @State private var problem: String?
+    @State private var pull: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
@@ -44,9 +45,11 @@ struct YearPage: View {
                         .clipShape(.rect(cornerRadius: 32, style: .continuous))
                         .scaleEffect(scale)
                         .frame(width: YearCard.size.width * scale, height: YearCard.size.height * scale)
+                        .offset(x: pull)
                     arrow("chevron.right", "Next", i < slides.count - 1) { step(1, slides.count) }.keyboardShortcut(.rightArrow, modifiers: [])
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { Swipe(pull: follow) { by in swipe(by, slides.count) } }
             }
             HStack(spacing: 7) {
                 ForEach(slides.indices, id: \.self) { n in
@@ -82,6 +85,14 @@ struct YearPage: View {
             .buttonStyle(.glass).buttonBorderShape(.circle).disabled(!on).accessibilityLabel(name)
     }
     private func step(_ by: Int, _ count: Int) { let new = index + by; if new >= 0, new < count { go(to: new) } }
+    /// The card gives a little under two fingers, and springs back when they let go.
+    private func follow(_ x: CGFloat) { withAnimation(x == 0 ? .smooth(duration: 0.35) : nil) { pull = still ? 0 : x * 0.35 } }
+    private func swipe(_ by: Int, _ count: Int) {
+        let new = index + by
+        guard new >= 0, new < count else { return Touch.bump() }
+        if new == 0 || new == count - 1 { Touch.bump() } else { Touch.tick() }
+        go(to: new)
+    }
     private func go(to new: Int) { forward = new >= index; withAnimation(.smooth(duration: 0.4)) { index = new } }
 
     // MARK: Sharing

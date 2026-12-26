@@ -4,6 +4,8 @@ import EddyCore
 /// What the pointer is on. Views that show it read it here, so pointing at something redraws the readout and not the picture.
 @Observable final class Pointed<Value: Equatable> {
     var at: Value?
+    /// Where a slide was last, to know when it reaches the next step.
+    @ObservationIgnored var slid: Value?
     func move(to value: Value?) { if value != at { at = value } }
 }
 
@@ -55,6 +57,18 @@ struct HeatGrid: View {
                 if case .active(let p) = phase { pointed.move(to: cell(p, step, down)) } else { pointed.move(to: nil) }
             }
             .onTapGesture { p in if let hit = cell(p, step, down) { tap(hit) } }
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { v in
+                    guard let hit = cell(v.location, step, down), hit != pointed.slid ?? pointed.at else { return }
+                    let old = pointed.slid ?? pointed.at
+                    if hit.column != old?.column { Touch.slide(from: old?.column, to: hit.column, of: levels.count, width: step) } else { Touch.tick() }
+                    pointed.slid = hit
+                    pointed.move(to: hit)
+                }
+                .onEnded { v in
+                    pointed.slid = nil
+                    if cell(v.location, step, down) == nil { pointed.move(to: nil) }
+                })
         }
     }
 
@@ -196,13 +210,20 @@ struct DayClock: View {
             }
             .contentShape(.rect)
             .onContinuousHover { phase in
-                guard case .active(let p) = phase else { return pointed.move(to: nil) }
-                let x = p.x - g.size.width / 2, y = p.y - g.size.height / 2
-                guard hypot(x, y) > face.inner * 0.8, hypot(x, y) < face.side / 2 else { return pointed.move(to: nil) }
-                var turn = (atan2(y, x) + .pi / 2) / (2 * .pi)
-                if turn < 0 { turn += 1 }
-                pointed.move(to: Int((turn * 24).rounded()) % 24)
+                if case .active(let p) = phase { pointed.move(to: face.hour(at: p)) } else { pointed.move(to: nil) }
             }
+            // Turns like a dial, with a stronger tap where the day starts over.
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { v in
+                    guard let hour = face.hour(at: v.location, anywhere: true), hour != pointed.slid ?? pointed.at else { return }
+                    if hour == 0 { Touch.bump() } else { Touch.tick() }
+                    pointed.slid = hour
+                    pointed.move(to: hour)
+                }
+                .onEnded { v in
+                    pointed.slid = nil
+                    pointed.move(to: face.hour(at: v.location))
+                })
         }
         .accessibilityElement()
         .accessibilityLabel("Activity by hour. Busiest: \(caption(peak).0), \(caption(peak).1)")
@@ -212,6 +233,13 @@ struct DayClock: View {
         let side: CGFloat, size: CGSize
         var inner: CGFloat { side * 0.25 }
         var outer: CGFloat { side / 2 - 22 }
+        /// - Parameter anywhere: once you hold the dial, any distance from its middle will do.
+        func hour(at p: CGPoint, anywhere: Bool = false) -> Int? {
+            let x = p.x - size.width / 2, y = p.y - size.height / 2, away = hypot(x, y)
+            guard anywhere ? away > 12 : away > inner * 0.8 && away < side / 2 else { return nil }
+            let turn = (atan2(y, x) + .pi / 2) / (2 * .pi)
+            return Int(((turn < 0 ? turn + 1 : turn) * 24).rounded()) % 24
+        }
         func point(_ hour: Int, _ r: CGFloat) -> CGPoint {
             let a = Double(hour) / 24 * 2 * .pi - .pi / 2
             return CGPoint(x: size.width / 2 + cos(a) * r, y: size.height / 2 + sin(a) * r)

@@ -169,6 +169,8 @@ private struct LessonCard: View {
 private struct TrendCard: View {
     let points: [Studio.FixPoint]
     @State private var at: Date?
+    @State private var slid: Int?
+    @State private var width = 0.0
     var body: some View {
         let most = max(points.map(\.share).max() ?? 0, 0.01), shown = points.first { $0.id == at } ?? points.last!
         VStack(alignment: .leading, spacing: 16) {
@@ -193,6 +195,16 @@ private struct TrendCard: View {
                 }
             }
             .frame(minHeight: 170)
+            .contentShape(.rect)
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { v in
+                    let step = width / Double(points.count), hit = min(max(Int(v.location.x / max(step, 1)), 0), points.count - 1)
+                    Touch.slide(from: slid ?? points.firstIndex { $0.id == at }, to: hit, of: points.count, width: step)
+                    slid = hit
+                    at = points[hit].id
+                }
+                .onEnded { _ in slid = nil })
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .card()
