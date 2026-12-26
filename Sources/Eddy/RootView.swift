@@ -4,19 +4,13 @@ import EddyCore
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @AppStorage("sidebarCollapsed") private var collapsed = false
+    @State private var columns = UserDefaults.standard.bool(forKey: "sidebarCollapsed") ? NavigationSplitViewVisibility.detailOnly : .all
 
     var body: some View {
         @Bindable var app = app
-        NavigationSplitView {
-            List(selection: Binding(get: { app.page.place }, set: { if let p = $0 { app.go(to: p) } })) {
-                Section { ForEach(app.places) { PlaceRow(place: $0).tag($0) } }
-                Section("Show") {
-                    AgentRow(agent: nil)
-                    ForEach(Agent.allCases) { AgentRow(agent: $0) }
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { UpdateRow(); SourcesRow(); AppearanceRow() }.padding(.bottom, 10) }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
+        NavigationSplitView(columnVisibility: $columns) {
+            Sidebar().navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } detail: {
             Group {
                 if app.loading {
@@ -67,6 +61,24 @@ struct RootView: View {
                 PeriodPicker(span: $app.span, spans: app.spans).disabled(Page.undated.contains(app.page))
             }
         }
+        .overlay(alignment: .leading) { if columns == .detailOnly, !app.welcoming { SidebarPeek() } }
+        .onChange(of: columns) { collapsed = columns == .detailOnly }
+    }
+}
+
+/// The places and the agents.
+struct Sidebar: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        List(selection: Binding(get: { app.page.place }, set: { if let p = $0 { app.go(to: p) } })) {
+            Section { ForEach(app.places) { PlaceRow(place: $0).tag($0) } }
+            Section("Show") {
+                AgentRow(agent: nil)
+                ForEach(Agent.allCases) { AgentRow(agent: $0) }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { UpdateRow(); SourcesRow(); AppearanceRow() }.padding(.bottom, 10) }
     }
 }
 

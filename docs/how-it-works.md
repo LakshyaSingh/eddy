@@ -4,7 +4,7 @@ The details behind the [guide](../README.md): what is counted, where it is read,
 
 ## Where things are
 
-Breakdown holds Projects, Models and Rhythm. Improve holds Insights, Before & After, Lighter Start and Coach. Each opens on the tab you left it on. Every page is also in the View menu, most with a keyboard shortcut.
+Breakdown holds Projects, Models and Rhythm. Improve holds Insights, Before & After, Lighter Start and Coach. Each opens on the tab you left it on. Every page is also in the View menu, most with a keyboard shortcut. With the sidebar collapsed, it slides out while the pointer rests at the left edge of the window.
 
 ## How things are counted
 
