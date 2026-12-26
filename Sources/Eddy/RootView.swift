@@ -8,19 +8,14 @@ struct RootView: View {
     var body: some View {
         @Bindable var app = app
         NavigationSplitView {
-            List(selection: Binding(get: { app.page }, set: { if let p = $0 { app.go(to: p) } })) {
-                Section {
-                    ForEach(app.pages.filter { !Page.library.contains($0) }) { PageRow(page: $0).tag($0) }
-                }
-                Section("Library") {
-                    ForEach(Page.library) { PageRow(page: $0).tag($0) }
-                }
+            List(selection: Binding(get: { app.page.place }, set: { if let p = $0 { app.go(to: p) } })) {
+                Section { ForEach(app.places) { PlaceRow(place: $0).tag($0) } }
                 Section("Show") {
                     AgentRow(agent: nil)
                     ForEach(Agent.allCases) { AgentRow(agent: $0) }
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { UpdateRow(); AppearanceRow() } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { UpdateRow(); SourcesRow(); AppearanceRow() }.padding(.bottom, 10) }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } detail: {
             Group {
@@ -52,8 +47,11 @@ struct RootView: View {
                     }
                 }
             }
+            // The tabs bring their own fade.
+            .scrollEdgeEffectHidden((app.page.place?.pages.count ?? 0) > 1, for: .top)
+            .safeAreaInset(edge: .top, spacing: 0) { if !app.loading, let place = app.page.place, place.pages.count > 1 { PageTabs(place: place).id(place) } }
             .background(Theme.canvas)
-            .navigationTitle(app.page.title)
+            .navigationTitle(app.page.place?.title ?? app.page.title)
             .sheet(item: Binding(get: { app.openSession.map(SessionID.init) }, set: { app.openSession = $0?.id })) { SessionSheet(id: $0.id) }
         }
         .toolbar {
@@ -69,6 +67,48 @@ struct RootView: View {
                 PeriodPicker(span: $app.span, spans: app.spans).disabled(Page.undated.contains(app.page))
             }
         }
+    }
+}
+
+/// The pages of one place, side by side above them.
+private struct PageTabs: View {
+    @Environment(AppModel.self) private var app
+    let place: Place
+    @Namespace private var space
+
+    var body: some View {
+        HStack(spacing: 2) { ForEach(place.pages) { PageTab(page: $0, space: space) } }
+            .padding(4)
+            .glassEffect(.regular, in: .capsule)
+            .accessibilityElement(children: .contain).accessibilityLabel(place.title)
+            .frame(maxWidth: 1120, alignment: .leading)
+            .padding(.horizontal, 32).padding(.top, 10).padding(.bottom, 6)
+            .frame(maxWidth: .infinity)
+            // The page fades out under the tabs instead of showing beside them.
+            .background { LinearGradient(stops: [.init(color: Theme.canvas, location: 0.6), .init(color: Theme.canvas.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom).padding(.bottom, -14).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
+    }
+}
+
+private struct PageTab: View {
+    @Environment(AppModel.self) private var app
+    let page: Page, space: Namespace.ID
+    @State private var plays = 0
+
+    var body: some View {
+        let on = app.page == page
+        Button { withAnimation(.smooth(duration: 0.25)) { app.go(to: page) } } label: {
+            HStack(spacing: 7) {
+                LiveDrawing(sketch: .page(page), plays: plays, size: 16)
+                Text(page.title).font(.system(size: 13, weight: .medium)).lineLimit(1).fixedSize()
+            }
+            .foregroundStyle(on ? Theme.ink : Theme.quiet)
+            .padding(.leading, 11).padding(.trailing, 14).frame(height: 30)
+            .background { if on { Capsule().fill(Theme.ink.opacity(0.1)).matchedGeometryEffect(id: "lens", in: space) } }
+            .contentShape(.capsule)
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .onChange(of: app.page) { if app.page == page { plays += 1 } }
     }
 }
 

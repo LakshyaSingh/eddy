@@ -3,8 +3,6 @@ import EddyCore
 
 enum Page: String, CaseIterable, Identifiable {
     case overview, sessions, projects, models, rhythm, insights, compare, start, limits, year, skills, coach, sources
-    /// Pages built from what you typed, not from token counts.
-    static let library: [Page] = [.skills, .coach]
     /// Pages that always show the same span of time.
     static let undated: [Page] = [.compare, .limits, .year, .sources]
     /// Pages keep the number they first had, whatever comes in between.
@@ -22,23 +20,35 @@ enum Page: String, CaseIterable, Identifiable {
         default: rawValue.capitalized
         }
     }
-    var symbol: String {
+}
+
+/// A row in the sidebar. Pages that answer the same kind of question share one and are its tabs.
+enum Place: CaseIterable, Identifiable {
+    case overview, sessions, breakdown, limits, improve, skills, year
+    var id: Self { self }
+    var pages: [Page] {
         switch self {
-        case .overview: "chart.bar.xaxis"
-        case .sessions: "bubble.left.and.text.bubble.right"
-        case .projects: "folder"
-        case .models: "cpu"
-        case .rhythm: "calendar"
-        case .insights: "lightbulb"
-        case .compare: "arrow.left.arrow.right"
-        case .start: "scalemass"
-        case .limits: "gauge.with.dots.needle.67percent"
-        case .year: "sparkles"
-        case .skills: "wand.and.sparkles"
-        case .coach: "figure.run"
-        case .sources: "tag"
+        case .overview: [.overview]
+        case .sessions: [.sessions]
+        case .breakdown: [.projects, .models, .rhythm]
+        case .limits: [.limits]
+        case .improve: [.insights, .compare, .start, .coach]
+        case .skills: [.skills]
+        case .year: [.year]
         }
     }
+    var title: String {
+        switch self {
+        case .breakdown: "Breakdown"
+        case .improve: "Improve"
+        default: pages[0].title
+        }
+    }
+}
+
+extension Page {
+    /// Nil for a page that is not one of the places, but opens from the foot of the sidebar.
+    var place: Place? { Place.allCases.first { $0.pages.contains(self) } }
 }
 
 extension Span {
@@ -110,7 +120,10 @@ struct Snapshot {
 
 @MainActor @Observable
 final class AppModel {
-    var page = Page.overview
+    private(set) var page = Page.overview { didSet { if let place = page.place { tabs[place] = page } } }
+    /// The tab each place was left on, so it opens there again.
+    private var tabs: [Place: Page] = [:]
+    var places: [Place] { Place.allCases.filter { pages.contains($0.pages[0]) } }
     /// Every page there is right now. The year comes only when it ends.
     private(set) var pages = AppModel.openPages
     private static var openPages: [Page] { Page.allCases.filter { $0 != .year || Yearbook.inSeason() } }
@@ -148,6 +161,8 @@ final class AppModel {
         go(to: .sessions)
         sessionFilter = filter
     }
+
+    func go(to place: Place) { go(to: tabs[place] ?? place.pages[0]) }
 
     func go(to page: Page, project: String? = nil, model: String? = nil) {
         selectedProject = project

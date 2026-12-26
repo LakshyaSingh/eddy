@@ -95,18 +95,8 @@ private struct Miniature: View {
 /// The way in from the sidebar. The menu and Command-comma open the same window.
 struct AppearanceRow: View {
     @Environment(\.openWindow) private var open
-    @State private var over = false
     @State private var plays = 0
     var body: some View {
-        Button { plays += 1; open(id: AppearanceView.window) } label: {
-            Label { Text("Appearance") } icon: { LiveIcon("circle.lefthalf.filled", .spin, plays: plays) }.font(.system(size: 13))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(over ? Theme.ink.opacity(0.06) : .clear, in: .capsule)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(PressStyle())
-        .onHover { over = $0 }
-        .padding(.horizontal, 10).padding(.bottom, 10)
+        FootRow(title: "Appearance") { plays += 1; open(id: AppearanceView.window) } icon: { LiveIcon("circle.lefthalf.filled", .spin, plays: plays) }
     }
 }

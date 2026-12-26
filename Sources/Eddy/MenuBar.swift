@@ -94,7 +94,7 @@ struct MenuPanel: View {
                     PanelSwitch(title: "Background", state: meter.watches ? "On" : "Off", symbol: "clock.arrow.circlepath", move: .spin, on: meter.watches, help: "Keeps checking your limits every 15 minutes while Eddy is closed") { meter.setWatches(!meter.watches) }
                 }
                 GridRow {
-                    PanelSwitch(title: "Menu Bar", state: shows == .limit ? "Limit" : "Spend", symbol: shows == .limit ? "gauge.with.dots.needle.67percent" : "dollarsign", move: shows == .limit ? .sweep : .hop, on: nil, help: "What stands in the menu bar: today’s spend or your tightest limit") { shows = shows == .limit ? .spend : .limit }
+                    PanelSwitch(title: "Menu Bar", state: shows == .limit ? "Limit" : "Spend", symbol: shows == .limit ? "gauge.with.dots.needle.67percent" : "dollarsign", move: shows == .limit ? .hop : .hop, on: nil, help: "What stands in the menu bar: today’s spend or your tightest limit") { shows = shows == .limit ? .spend : .limit }
                     PanelSwitch(title: "Appearance", state: look.title, symbol: look == .system ? "circle.lefthalf.filled" : look == .light ? "sun.max.fill" : "moon.fill", move: .spin, on: nil, help: "Light, dark, or the same as your Mac") {
                         look = look == .system ? .light : look == .light ? .dark : .system
                         look.apply()

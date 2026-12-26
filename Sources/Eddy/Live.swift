@@ -29,8 +29,6 @@ struct Pose: VectorArithmetic, Animatable {
 /// What an icon does when it is clicked. Each does what the thing it shows would do, once, in about half a second.
 struct Move {
     var anchor = UnitPoint.center
-    /// Other symbols to pass through, such as a needle on its way round.
-    var symbols: [String] = []
     /// The symbol's own layers hop one after the other.
     var layers = false
     var steps: [(pose: Pose, time: Double)] = []
@@ -40,31 +38,8 @@ struct Move {
     static let hop = Move(anchor: .bottom, steps: [(Pose(wide: 1.12, tall: 0.8), 0.1), (Pose(y: -0.26, wide: 0.94, tall: 1.1), 0.16), (Pose(wide: 1.08, tall: 0.9), 0.14), (Pose(), 0.14)])
     static let drop = Move(steps: [(Pose(y: -0.16), 0.12), (Pose(y: 0.24), 0.14), (Pose(y: -0.05), 0.14), (Pose(), 0.12)])
     static let ring = Move(anchor: .top, steps: [(Pose(angle: 20), 0.09), (Pose(angle: -17), 0.12), (Pose(angle: 12), 0.11), (Pose(angle: -7), 0.1), (Pose(angle: 3), 0.09), (Pose(), 0.09)])
-    static let layered = Move(layers: true)
-
-    /// Bars that shoot up from their base line.
-    static let grow = Move(anchor: .bottom, layers: true, steps: [(Pose(wide: 1.08, tall: 0.2), 0.13), (Pose(wide: 0.94, tall: 1.28), 0.2), (Pose(tall: 0.92), 0.13), (Pose(), 0.12)])
-    /// A folder whose lid falls open and shut.
-    static let open = Move(anchor: .bottom, symbols: ["folder", "folder.fill"], steps: [(Pose(wide: 1.06, tall: 0.9, tip: -42, frame: 1), 0.2), (Pose(tall: 1.06, tip: 14, frame: 1), 0.18), (Pose(), 0.18)])
-    /// A chip that hums.
-    static let hum = Move(symbols: ["cpu", "cpu.fill"], steps: [(Pose(wide: 0.82, tall: 0.82, frame: 1), 0.1), (Pose(angle: 90, wide: 1.16, tall: 1.16, frame: 1), 0.26), (Pose(angle: 90), 0.18)])
-    /// A page torn off the calendar.
-    static let page = Move(anchor: .top, steps: [(Pose(tip: 88), 0.18), (Pose(tip: -34), 0.18), (Pose(tip: 14), 0.12), (Pose(), 0.12)])
-    /// A bulb that lights up.
-    static let light = Move(anchor: .bottom, symbols: ["lightbulb", "lightbulb.max.fill"], steps: [(Pose(angle: -10, wide: 0.9, tall: 0.9), 0.1), (Pose(angle: 8, wide: 1.2, tall: 1.2, frame: 1), 0.16), (Pose(wide: 1.08, tall: 1.08, frame: 1), 0.22), (Pose(), 0.16)])
-    static let swap = Move(steps: [(Pose(wide: 0.92, tall: 0.92, turn: 385), 0.42), (Pose(turn: 360), 0.2)])
-    /// A weight set down hard.
-    static let weigh = Move(anchor: .bottom, steps: [(Pose(angle: -6, y: -0.38), 0.18), (Pose(wide: 1.22, tall: 0.72), 0.12), (Pose(wide: 0.95, tall: 1.06), 0.13), (Pose(), 0.12)])
-    /// A needle that swings all the way round and comes back.
-    static let sweep = Move(symbols: ["gauge.with.dots.needle.67percent", "gauge.with.dots.needle.33percent", "gauge.with.dots.needle.0percent", "gauge.with.dots.needle.33percent",
-                                      "gauge.with.dots.needle.50percent", "gauge.with.dots.needle.67percent", "gauge.with.dots.needle.100percent", "gauge.with.dots.needle.67percent"],
-                            steps: [(Pose(frame: 2), 0.16), (Pose(wide: 1.1, tall: 1.1, frame: 6), 0.32), (Pose(frame: 6.4), 0.1), (Pose(frame: 7), 0.12)])
     static let twinkle = Move(layers: true, steps: [(Pose(angle: -24, wide: 0.6, tall: 0.6), 0.14), (Pose(angle: 18, wide: 1.24, tall: 1.24), 0.2), (Pose(), 0.18)])
     static let wave = Move(anchor: .bottomLeading, layers: true, steps: [(Pose(angle: -26), 0.14), (Pose(angle: 22), 0.16), (Pose(angle: -8), 0.12), (Pose(), 0.12)])
-    /// Out on one side, back in on the other.
-    static let run = Move(steps: [(Pose(angle: -8, x: -0.14), 0.1), (Pose(angle: 12, x: 0.8), 0.2), (Pose(angle: 12, x: -0.8), 0.001), (Pose(angle: 6, x: 0.14), 0.24), (Pose(), 0.12)])
-    /// A tag that swings from its hole.
-    static let dangle = Move(anchor: .topLeading, steps: [(Pose(angle: 32), 0.13), (Pose(angle: -22), 0.16), (Pose(angle: 12), 0.13), (Pose(angle: -5), 0.11), (Pose(), 0.1)])
 }
 
 /// An icon that plays its move each time `plays` goes up. With Reduce Motion on in macOS it stays still.
@@ -84,7 +59,7 @@ struct LiveIcon: View {
         // The resting icon keeps the space, so a taller symbol on the way never moves the rows around it.
         Image(systemName: symbol).hidden().overlay {
             KeyframeAnimator(initialValue: Pose(), trigger: still ? 0 : plays) { p in
-                Image(systemName: move.symbols.isEmpty ? symbol : move.symbols[min(move.symbols.count - 1, max(0, Int(p.frame.rounded())))])
+                Image(systemName: symbol)
                     .symbolEffect(.bounce.up.byLayer, options: .speed(1.3), value: move.layers && !still ? plays : 0)
                     .scaleEffect(x: p.wide, y: p.tall, anchor: move.anchor)
                     .rotationEffect(.degrees(p.angle), anchor: move.anchor)
@@ -127,33 +102,44 @@ struct LiveButton: View {
     }
 }
 
-extension Page {
-    var move: Move {
-        switch self {
-        case .overview: .grow
-        case .sessions: .layered
-        case .projects: .open
-        case .models: .hum
-        case .rhythm: .page
-        case .insights: .light
-        case .compare: .swap
-        case .start: .weigh
-        case .limits: .sweep
-        case .year: .twinkle
-        case .skills: .wave
-        case .coach: .run
-        case .sources: .dangle
-        }
+/// A place in the sidebar. Its icon plays when the place opens, however that came about.
+struct PlaceRow: View {
+    @Environment(AppModel.self) private var app
+    let place: Place
+    @State private var plays = 0
+    var body: some View {
+        Label { Text(place.title) } icon: { LiveDrawing(sketch: place.sketch, plays: plays) }
+            .onChange(of: app.page.place) { if app.page.place == place { plays += 1 } }
     }
 }
 
-/// A page in the sidebar. Its icon plays when the page opens, however that came about.
-struct PageRow: View {
+/// A row at the foot of the sidebar.
+struct FootRow<Icon: View>: View {
+    let title: String
+    var on = false
+    let action: () -> Void
+    @ViewBuilder let icon: Icon
+    @State private var over = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) { icon.frame(width: 18); Text(title) }.font(.system(size: 13))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Theme.ink.opacity(on ? 0.1 : over ? 0.06 : 0), in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(PressStyle())
+        .onHover { over = $0 }
+        .padding(.horizontal, 10)
+    }
+}
+
+/// Where the numbers come from. Looked up now and then, so it stays out of the way of the places.
+struct SourcesRow: View {
     @Environment(AppModel.self) private var app
-    let page: Page
     @State private var plays = 0
     var body: some View {
-        Label { Text(page.title) } icon: { LiveIcon(page.symbol, page.move, plays: plays) }
-            .onChange(of: app.page) { if app.page == page { plays += 1 } }
+        FootRow(title: Page.sources.title, on: app.page == .sources) { app.go(to: .sources) } icon: { LiveDrawing(sketch: .page(.sources), plays: plays, size: 16) }
+            .onChange(of: app.page) { if app.page == .sources { plays += 1 } }
     }
 }

@@ -2,6 +2,10 @@
 
 The details behind the [guide](../README.md): what is counted, where it is read, and what Eddy cannot see.
 
+## Where things are
+
+Breakdown holds Projects, Models and Rhythm. Improve holds Insights, Before & After, Lighter Start and Coach. Each opens on the tab you left it on. Every page is also in the View menu, most with a keyboard shortcut.
+
 ## How things are counted
 
 | | |
@@ -70,7 +74,7 @@ To add a widget, right-click the desktop, choose Edit Widgets and search for Edd
 
 A set of cards about the current year, which you can save or share as images. The page appears in the sidebar from December 15 through January 15 and is hidden the rest of the time. In January it shows the year that just ended. It is worked out on your Mac without any AI: the personality and the project types are guesses from the words in your prompts, so take them lightly. Cards never show project names. They do show phrases you use often, so look before you share. The year starts with the oldest session your agents still keep.
 
-## Library
+## Skills and Coach
 
 | Page | What it does | Uses AI |
 |---|---|---|

@@ -44,7 +44,7 @@ Search every session by title, project or anything you typed. See what it cost, 
 
 ### Know why it went up
 
-Compare two weeks, two months or any dates. Eddy tells you what made the difference: more prompts, more work per prompt, longer conversations or a pricier model.
+Open Improve and compare two weeks, two months or any dates. Eddy tells you what made the difference: more prompts, more work per prompt, longer conversations or a pricier model.
 
 ![Before & After: two weeks side by side, and what made the difference](docs/compare.jpg)
 
@@ -89,6 +89,8 @@ After that, Eddy keeps itself current: it looks for a new version once a day and
 **Which agents work?** Claude Code, Codex and Grok Build. Limits show for Codex and Grok Build. Claude's are left out, because they belong to Claude plans and Eddy works with Claude through API billing only.
 
 **Can I use it without the menu bar?** Yes. Choose Nothing under Appearance, at the bottom of the sidebar.
+
+**Where are my projects and models?** Under Breakdown, together with Rhythm, which shows when you work.
 
 **Is there a widget?** Yes. Right-click the desktop, choose Edit Widgets and search for Eddy.
 
