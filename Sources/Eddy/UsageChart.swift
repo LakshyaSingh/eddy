@@ -302,6 +302,7 @@ private struct Readout: View {
                         var hit: Int?
                         if case .active(let p) = phase, p.x < g.size.width - Frame.right { hit = Int(p.x / column) }
                         hit = hit.flatMap { data.dates.indices.contains($0) ? $0 : nil }
+                        Touch.point(from: picked, to: hit, width: column)
                         if hit != picked { picked = hit }
                     }
                     .onTapGesture { p in choose(Int(p.x / column)) }

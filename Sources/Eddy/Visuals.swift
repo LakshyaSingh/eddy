@@ -54,7 +54,10 @@ struct HeatGrid: View {
             }
             .contentShape(.rect)
             .onContinuousHover { phase in
-                if case .active(let p) = phase { pointed.move(to: cell(p, step, down)) } else { pointed.move(to: nil) }
+                var hit: Cell?
+                if case .active(let p) = phase { hit = cell(p, step, down) }
+                Touch.point(from: pointed.at, to: hit)
+                pointed.move(to: hit)
             }
             .onTapGesture { p in if let hit = cell(p, step, down) { tap(hit) } }
             .gesture(DragGesture(minimumDistance: 4)
@@ -210,7 +213,10 @@ struct DayClock: View {
             }
             .contentShape(.rect)
             .onContinuousHover { phase in
-                if case .active(let p) = phase { pointed.move(to: face.hour(at: p)) } else { pointed.move(to: nil) }
+                var hit: Int?
+                if case .active(let p) = phase { hit = face.hour(at: p) }
+                Touch.point(from: pointed.at, to: hit)
+                pointed.move(to: hit)
             }
             // Turns like a dial, with a stronger tap where the day starts over.
             .gesture(DragGesture(minimumDistance: 4)

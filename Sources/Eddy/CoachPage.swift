@@ -190,17 +190,22 @@ private struct TrendCard: View {
                             .emerge(y: 0, .bottom, delay: Double(i) * 0.03, bounce: 0.2)
                     }
                     .contentShape(.rect)
-                    .onHover { if $0 { at = p.id } else if at == p.id { at = nil } }
                     .accessibilityElement().accessibilityLabel("\(day(p.start)) to \(day(p.end)): \(Format.percent(p.share)) of \(Format.plural(p.prompts, "prompt"))")
                 }
             }
             .frame(minHeight: 170)
             .contentShape(.rect)
             .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
+            .onContinuousHover { phase in
+                var hit: Date?
+                if case .active(let p) = phase, !points.isEmpty { hit = points[bar(p.x)].id }
+                Touch.point(from: at, to: hit)
+                if hit != at { at = hit }
+            }
             .gesture(DragGesture(minimumDistance: 4)
                 .onChanged { v in
-                    let step = width / Double(points.count), hit = min(max(Int(v.location.x / max(step, 1)), 0), points.count - 1)
-                    Touch.slide(from: slid ?? points.firstIndex { $0.id == at }, to: hit, of: points.count, width: step)
+                    let hit = bar(v.location.x)
+                    Touch.slide(from: slid ?? points.firstIndex { $0.id == at }, to: hit, of: points.count, width: width / Double(points.count))
                     slid = hit
                     at = points[hit].id
                 }
@@ -209,6 +214,7 @@ private struct TrendCard: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .card()
     }
+    private func bar(_ x: Double) -> Int { min(max(Int(x / max(width / Double(points.count), 1)), 0), points.count - 1) }
     private func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
 }
 

@@ -1,11 +1,13 @@
 import SwiftUI
 
 /// Taps from the trackpad, the same two as in all of Eddy: a light one when something under your finger lands on a step, a
-/// stronger one when it meets an end. Pointing, clicking and the keyboard never tap: a click is already felt.
+/// stronger one when it meets an end. Pointing along a chart gives only the light one. Clicking and the keyboard never tap: a
+/// click is already felt.
 @MainActor
 enum Touch {
     static let key = "haptics"
-    private static var last = 0.0, met = 0.0
+    private static var last = 0.0, met = 0.0, crossed = 0.0, moved = 0.0
+    private static var spot = NSPoint.zero
     private static var on: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
     static func tick() { play(.alignment, since: &last, gap: 0.03) }
@@ -14,10 +16,27 @@ enum Touch {
     /// From one step to another in a row of `count`. Steps closer together than a finger can tell apart share a tap.
     static func slide(from old: Int?, to new: Int, of count: Int, width: Double = 100) {
         guard old != new else { return }
-        let every = max(1, Int((12 / max(width, 0.5)).rounded(.up)))
+        let every = apart(width)
         // With only two there is no end to meet, just the other side.
         if count > 2, new == 0 || new == count - 1 { bump() } else if old.map({ $0 / every }) != new / every { tick() }
     }
+
+    /// Pointing without pressing: call it each time the pointer moves. Silent on the way in, when the page scrolls by under a
+    /// resting pointer, and when you only sweep across.
+    static func point<Step: Equatable>(from old: Step?, to new: Step?) {
+        let here = NSEvent.mouseLocation, now = CACurrentMediaTime()
+        if here != spot { spot = here; moved = now }
+        guard old != new else { return }
+        let quick = now - crossed < 0.04
+        crossed = now
+        if now - moved < 0.1, !quick, old != nil, new != nil { tick() }
+    }
+    static func point(from old: Int?, to new: Int?, width: Double) {
+        let every = apart(width)
+        point(from: old.map { $0 / every }, to: new.map { $0 / every })
+    }
+    /// How many steps share a tap when each is this wide.
+    private static func apart(_ width: Double) -> Int { max(1, Int((12 / max(width, 0.5)).rounded(.up))) }
 
     private static func play(_ pattern: NSHapticFeedbackManager.FeedbackPattern, since: inout Double, gap: Double) {
         let now = CACurrentMediaTime()
