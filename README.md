@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/LakshyaSingh/eddy/releases/latest/download/Eddy.dmg"><b>Download for Mac</b></a><br>
+  <a href="https://github.com/LakshyaSingh/eddy/releases/latest/download/Eddy.dmg"><b>Download for Mac</b></a> &nbsp;·&nbsp; <a href="https://eddy-website-theta.vercel.app"><b>See the website</b></a><br>
   <sub>Free and open source. Needs macOS 26 or later.</sub>
 </p>
 
