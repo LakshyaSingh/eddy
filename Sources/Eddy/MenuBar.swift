@@ -122,10 +122,10 @@ struct MenuPanel: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 44, height: 44).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("\(Format.money(app.pace.today)) today").font(.system(size: 19, weight: .bold)).tracking(-0.4).monospacedDigit().foregroundStyle(Theme.ink).contentTransition(.numericText()).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(app.pace.usual > 0 ? "Usually \(Format.money(app.pace.usual)) by now" : "No earlier days to compare").font(.system(size: 12)).foregroundStyle(Theme.quiet).lineLimit(1)
+                    Text(app.pace.usual > 0 ? "Usually \(Format.money(app.pace.usual)) by now" : "No earlier days to compare").font(.system(size: 12)).foregroundStyle(Theme.quiet).lineLimit(1).minimumScaleFactor(0.85)
                 }
-                Spacer(minLength: 8)
-                MiniBars(values: fortnight).frame(width: 74, height: 34).help("The last 14 days")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                MiniBars(values: fortnight).frame(width: 66, height: 34).help("The last 14 days")
             }
             .accessibilityElement(children: .combine)
             HStack(spacing: 8) {
