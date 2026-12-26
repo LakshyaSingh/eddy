@@ -25,7 +25,7 @@ struct AppearanceView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            HStack(spacing: 16) { ForEach(Appearance.allCases) { option($0) } }
+            HStack(spacing: 16) { ForEach(Appearance.allCases) { LookOption(look: $0, chosen: $chosen) } }
             Text("System follows your Mac.").font(.system(size: 13)).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity)
             Theme.hairline.frame(height: 1)
             VStack(alignment: .leading, spacing: 10) {
@@ -42,9 +42,15 @@ struct AppearanceView: View {
         .navigationTitle("Appearance")
     }
 
-    private func option(_ a: Appearance) -> some View {
-        let on = a == chosen
-        return Button { chosen = a } label: {
+}
+
+/// One of the looks to pick from, with a small picture of it.
+struct LookOption: View {
+    let look: Appearance
+    @Binding var chosen: Appearance
+    var body: some View {
+        let a = look, on = a == chosen
+        Button { chosen = a } label: {
             VStack(spacing: 10) {
                 Group {
                     switch a {

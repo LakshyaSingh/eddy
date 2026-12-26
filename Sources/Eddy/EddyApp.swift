@@ -57,7 +57,7 @@ struct EddyApp: App {
 
     var body: some Scene {
         Window("Eddy", id: "main") {
-            RootView()
+            Home()
                 .environment(model)
                 .environment(studio)
                 .environment(meter)
@@ -73,6 +73,7 @@ struct EddyApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .appInfo) { Button("Check for Updates…") { open(id: UpdateView.window); Task { await updater.check() } } }
             CommandGroup(replacing: .appSettings) { Button("Appearance…") { open(id: AppearanceView.window) }.keyboardShortcut(",") }
+            CommandGroup(replacing: .help) { Button("Welcome to Eddy") { open(id: "main"); model.welcoming = true } }
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { Task { await model.refresh() } }.keyboardShortcut("r")
                 Divider()

@@ -1,5 +1,6 @@
-## Eddy 2.3
+## Eddy 2.4
 
 ### New
-- **A shorter sidebar.** Thirteen entries are now six. Breakdown holds Projects, Models and Rhythm. Improve holds Insights, Before & After, Lighter Start and Coach. Prices & Sources sits at the bottom.
-- **Icons that act out their page.** Bars fill up, a sheet slides out of the folder, the bulb lights up and the coach runs. Each one ends exactly where it started.
+- **A proper welcome.** The first time you open Eddy, a glass of water fills up with your sessions. Stir it with the pointer, pop the bubbles with your own numbers, pick your look, and get your own Eddy card. It takes half a minute, and you can skip it at any time.
+- **See it again, or for the first time.** If you already use Eddy, choose Help › Welcome to Eddy.
+- **A new download window.** A current now carries Eddy into your Applications folder.

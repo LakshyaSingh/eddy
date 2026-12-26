@@ -13,5 +13,6 @@ This builds `build.noindex/Eddy.app` and copies it to `/Applications`. Leave out
 - `swift test` runs the tests.
 - `swift run -c release eddy-check` prints the totals as JSON.
 - `./release.sh` builds `build.noindex/Eddy.dmg` for Apple silicon and Intel. With `--publish` it also puts it on GitHub as a release, with the notes from `Support/notes.md`.
+- `Support/DMG/background.swift` draws the picture in the window of the disk image. Its first lines say how to run it.
 
 A copy you built tells you about new versions but does not replace itself. Pull and build again to update it.

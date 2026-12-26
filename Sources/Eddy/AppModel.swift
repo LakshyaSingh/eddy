@@ -177,6 +177,8 @@ final class AppModel {
     private(set) var days: [Date: Totals] = [:]
     private(set) var agentCosts: [Agent: Double] = [:]
     private(set) var loading = true
+    /// The welcome is on show in place of the pages.
+    var welcoming = Welcome.isDue()
 
     func showAll() { withAnimation(Motion.settle) { hidden = [] } }
 
