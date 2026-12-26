@@ -176,7 +176,7 @@ private struct AgentRow: View {
         let cost = agent.map { app.agentCosts[$0] ?? 0 } ?? app.agentCosts.values.reduce(0, +)
         Button {
             plays += 1
-            if let agent { if last { refused += 1; Touch.bump() } else { app.toggle(agent) } } else { app.showAll() }
+            if let agent { if last { refused += 1; Touch.play(.end) } else { app.toggle(agent) } } else { app.showAll() }
         } label: {
             HStack(spacing: 7) {
                 HStack(spacing: 7) {

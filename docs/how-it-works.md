@@ -8,7 +8,7 @@ Breakdown holds Projects, Models and Rhythm. Improve holds Insights, Before & Af
 
 ## Trackpad taps
 
-On a trackpad with haptics, press and slide across a chart, the hours of the day or the calendar: every step gives a light tap, the first and the last a stronger one. Tabs, periods and other choices slide the same way, and the one you let go on is chosen. Two fingers sideways turn the cards of your year. The sidebar taps when it slides out at the edge, and so does an agent that has to stay on. Pointing along a chart without pressing gives only the light taps. Clicking and the keyboard never tap. View > Trackpad Taps switches them off.
+On a trackpad with haptics, a tap always means one of three things. Something settled into place: a tab, a period, a card of your year, the sidebar at the edge, or a new week or month as you press and slide along a chart. You are on the highest bar, the busiest day or the busiest hour, which you also feel by only pointing at it. Or there is no further to go. Everything in between is silent, and clicking and the keyboard never tap. View > Trackpad Taps switches them off.
 
 ## How things are counted
 

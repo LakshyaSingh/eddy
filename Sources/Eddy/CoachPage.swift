@@ -199,13 +199,13 @@ private struct TrendCard: View {
             .onContinuousHover { phase in
                 var hit: Date?
                 if case .active(let p) = phase, !points.isEmpty { hit = points[bar(p.x)].id }
-                Touch.point(from: at, to: hit)
+                Touch.point(from: points.firstIndex { $0.id == at }, to: points.firstIndex { $0.id == hit }, peak: Touch.peak(points.map(\.share)))
                 if hit != at { at = hit }
             }
             .gesture(DragGesture(minimumDistance: 4)
                 .onChanged { v in
                     let hit = bar(v.location.x)
-                    Touch.slide(from: slid ?? points.firstIndex { $0.id == at }, to: hit, of: points.count, width: width / Double(points.count))
+                    Touch.slide(from: slid ?? points.firstIndex { $0.id == at }, to: hit, of: points.count, peak: Touch.peak(points.map(\.share))) { $0 }
                     slid = hit
                     at = points[hit].id
                 }

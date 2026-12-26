@@ -104,6 +104,8 @@ struct CalendarCard: View {
         }
         let totals = app.days
         let level = Theme.heatLevels(totals.values.map { metric.value($0) })
+        let busiest = totals.filter { $0.key >= weeks[0][0] && $0.key <= today && metric.value($0.value) > 0 }.max { (metric.value($0.value), $1.key) < (metric.value($1.value), $0.key) }?.key
+        let peak = busiest.flatMap { day in weeks.firstIndex { $0.contains(day) }.map { HeatGrid.Cell(column: $0, row: weeks[$0].firstIndex(of: day)!) } }
         let active = totals.filter { $0.key >= weeks[0][0] && $0.value.turns > 0 }.count
 
         VStack(alignment: .leading, spacing: 18) {
@@ -122,7 +124,7 @@ struct CalendarCard: View {
                     }
                 }
                 .frame(height: 14)
-                HeatGrid(levels: weeks.map { $0.map { d in d > today ? nil : level(totals[d].map { metric.value($0) } ?? 0) } }, gap: 3, pointed: pointed, tip: { cell in
+                HeatGrid(levels: weeks.map { $0.map { d in d > today ? nil : level(totals[d].map { metric.value($0) } ?? 0) } }, gap: 3, pointed: pointed, peak: peak, part: { calendar.component(.month, from: weeks[$0][0]) }, tip: { cell in
                     let d = weeks[cell.column][cell.row]
                     return HeatTip(title: d.formatted(.dateTime.weekday(.wide).month(.wide).day()), totals: totals[d], metric: metric)
                 }) { cell in
@@ -162,6 +164,7 @@ private struct WeekCard: View {
         let level = Theme.heatLevels(grid.flatMap { $0.map { metric.value($0) } })
         let order = (0..<7).map { ($0 + calendar.firstWeekday - 1) % 7 }
         let row: CGFloat = 30, gap: CGFloat = 4
+        let peak = Touch.peak((0..<24).flatMap { h in order.map { metric.value(grid[$0][h]) } }).map { HeatGrid.Cell(column: $0 / 7, row: $0 % 7) }
 
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top) {
@@ -178,7 +181,7 @@ private struct WeekCard: View {
                     }
                 }
                 VStack(spacing: gap) {
-                    HeatGrid(levels: (0..<24).map { h in order.map { level(metric.value(grid[$0][h])) } }, gap: gap, cellHeight: row, corner: 0.2, pointed: pointed) { cell in
+                    HeatGrid(levels: (0..<24).map { h in order.map { level(metric.value(grid[$0][h])) } }, gap: gap, cellHeight: row, corner: 0.2, pointed: pointed, peak: peak, part: { $0 / 6 }) { cell in
                         let d = order[cell.row], h = cell.column, t = grid[d][h]
                         return HeatTip(title: "\(calendar.weekdaySymbols[d]), \(hourName(h)) to \(hourName((h + 1) % 24))", totals: Metric.allCases.contains { $0.value(t) > 0 } ? t : nil, metric: metric)
                     }

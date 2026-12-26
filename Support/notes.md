@@ -1,5 +1,9 @@
-## Eddy 2.8.1
+## Eddy 2.8.2
 
-- **Taps when you point.** Move the pointer slowly along a chart, the calendar or the hours of your day, and each step gives a light tap. No need to press. Quick sweeps stay silent.
+**Fewer taps, and each one means something.** Eddy no longer taps at every step along a chart. You now feel a tap only when:
 
-To turn all taps off, choose View > Trackpad Taps.
+- Something settles into place: a tab, a period, a card, or a new week or month as you press and slide along a chart.
+- You are on the highest bar, the busiest day or the busiest hour. This is the only tap you get by pointing.
+- There is no further to go.
+
+To turn the taps off, choose View > Trackpad Taps.

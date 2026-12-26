@@ -296,13 +296,15 @@ private struct Readout: View {
     var body: some View {
         GeometryReader { g in
             let column = (g.size.width - Frame.right) / CGFloat(max(1, data.dates.count))
+            // Only bars have a highest one: a running total always ends there, and shares all reach the top.
+            let peak = data.style == .bars ? Touch.peak(data.sums) : nil
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(.clear).contentShape(.rect)
                     .onContinuousHover { phase in
                         var hit: Int?
                         if case .active(let p) = phase, p.x < g.size.width - Frame.right { hit = Int(p.x / column) }
                         hit = hit.flatMap { data.dates.indices.contains($0) ? $0 : nil }
-                        Touch.point(from: picked, to: hit, width: column)
+                        Touch.point(from: picked, to: hit, peak: peak)
                         if hit != picked { picked = hit }
                     }
                     .onTapGesture { p in choose(Int(p.x / column)) }
@@ -311,7 +313,7 @@ private struct Readout: View {
                         .onChanged { v in
                             guard !data.dates.isEmpty else { return }
                             let hit = min(max(Int(v.location.x / column), 0), data.dates.count - 1)
-                            Touch.slide(from: slid ?? picked, to: hit, of: data.dates.count, width: column)
+                            Touch.slide(from: slid ?? picked, to: hit, of: data.dates.count, peak: peak, part: part)
                             slid = hit
                             if hit != picked { picked = hit }
                         }
@@ -359,6 +361,16 @@ private struct Readout: View {
         }
     }
 
+    /// The stretch of time a column belongs to: a quarter of the day, a week, or a month. A few columns each stand alone.
+    private func part(_ i: Int) -> Date {
+        let calendar = Calendar.current, d = data.dates[i], few = data.dates.count <= 12
+        return switch unit {
+        case .hour: calendar.date(bySettingHour: calendar.component(.hour, from: d) / 6 * 6, minute: 0, second: 0, of: d) ?? d
+        case .day where !few: calendar.dateInterval(of: data.dates.count > 100 ? .month : .weekOfYear, for: d)?.start ?? d
+        case .month where !few: calendar.dateInterval(of: .year, for: d)?.start ?? d
+        default: d
+        }
+    }
     private func choose(_ i: Int) {
         guard unit == .day, data.dates.indices.contains(i), data.values[i].contains(where: { $0 > 0 }) else { return }
         open(data.dates[i])

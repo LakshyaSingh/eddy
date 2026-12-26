@@ -1,48 +1,59 @@
 import SwiftUI
 
-/// Taps from the trackpad, the same two as in all of Eddy: a light one when something under your finger lands on a step, a
-/// stronger one when it meets an end. Pointing along a chart gives only the light one. Clicking and the keyboard never tap: a
-/// click is already felt.
+/// Taps from the trackpad. Each kind means one thing everywhere in Eddy, and most steps are passed in silence, so a tap is
+/// news and never a rattle. Clicking and the keyboard never tap: a click is already felt.
 @MainActor
 enum Touch {
+    enum Kind {
+        /// Something settled into place: a choice, a card, the sidebar, a new week or month.
+        case step
+        /// The highest point of what you are looking at.
+        case peak
+        /// No further, or not allowed.
+        case end
+    }
+
     static let key = "haptics"
-    private static var last = 0.0, met = 0.0, crossed = 0.0, moved = 0.0
+    private static var last = 0.0, crossed = 0.0, moved = 0.0
+    private static var latest: [Kind: Double] = [:]
     private static var spot = NSPoint.zero
     private static var on: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
-    static func tick() { play(.alignment, since: &last, gap: 0.03) }
-    static func bump() { play(.levelChange, since: &met, gap: 0.3) }
-
-    /// From one step to another in a row of `count`. Steps closer together than a finger can tell apart share a tap.
-    static func slide(from old: Int?, to new: Int, of count: Int, width: Double = 100) {
+    /// Holding and sliding along a row of `count`: its ends, its highest point, and where a new `part` begins.
+    static func slide<Part: Equatable>(from old: Int?, to new: Int, of count: Int, peak: Int?, part: (Int) -> Part) {
         guard old != new else { return }
-        let every = apart(width)
-        // With only two there is no end to meet, just the other side.
-        if count > 2, new == 0 || new == count - 1 { bump() } else if old.map({ $0 / every }) != new / every { tick() }
+        if new == 0 || new == count - 1 { play(.end) } else if passes(peak, old, new) { play(.peak) } else if let old, part(old) != part(new) { play(.step) }
     }
 
-    /// Pointing without pressing: call it each time the pointer moves. Silent on the way in, when the page scrolls by under a
-    /// resting pointer, and when you only sweep across.
-    static func point<Step: Equatable>(from old: Step?, to new: Step?) {
+    /// Pointing without holding: only the highest point is felt. Call it each time the pointer moves. Silent on the way in, when
+    /// the page scrolls by under a resting pointer, and when you only sweep across.
+    /// - Parameter exact: only on the highest point itself, where the steps do not lie in one row.
+    static func point(from old: Int?, to new: Int?, peak: Int?, exact: Bool = false) {
         let here = NSEvent.mouseLocation, now = CACurrentMediaTime()
         if here != spot { spot = here; moved = now }
         guard old != new else { return }
         let quick = now - crossed < 0.04
         crossed = now
-        if now - moved < 0.1, !quick, old != nil, new != nil { tick() }
+        if let old, let new, now - moved < 0.1, !quick, exact ? new == peak : passes(peak, old, new) { play(.peak) }
     }
-    static func point(from old: Int?, to new: Int?, width: Double) {
-        let every = apart(width)
-        point(from: old.map { $0 / every }, to: new.map { $0 / every })
-    }
-    /// How many steps share a tap when each is this wide.
-    private static func apart(_ width: Double) -> Int { max(1, Int((12 / max(width, 0.5)).rounded(.up))) }
 
-    private static func play(_ pattern: NSHapticFeedbackManager.FeedbackPattern, since: inout Double, gap: Double) {
+    static func play(_ kind: Kind) {
         let now = CACurrentMediaTime()
-        guard on, now - since > gap else { return }
-        since = now
+        // Never two at once, and the same one not again right away.
+        guard on, now - last > (kind == .step ? 0.09 : 0.05), now - (latest[kind] ?? 0) > (kind == .step ? 0.09 : 0.4) else { return }
+        last = now
+        latest[kind] = now
+        let pattern: NSHapticFeedbackManager.FeedbackPattern = switch kind { case .step: .alignment; case .peak: .generic; case .end: .levelChange }
         NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
+    }
+
+    /// Where the largest value is, if there is any.
+    static func peak(_ values: [Double]) -> Int? { values.max().flatMap { $0 > 0 ? values.firstIndex(of: $0) : nil } }
+
+    /// Narrow columns are skipped over, so landing on it is not asked for. Moving off it does not count.
+    private static func passes(_ peak: Int?, _ old: Int?, _ new: Int) -> Bool {
+        guard let peak, let old, old != peak else { return peak == new }
+        return (min(old, new)...max(old, new)).contains(peak)
     }
 }
 
@@ -92,7 +103,7 @@ private struct Slides<Value: Hashable>: ViewModifier {
 
     private func move(to new: Value?) {
         guard new != at else { return }
-        if let new, let i = options.firstIndex(of: new) { Touch.slide(from: (at ?? chosen).flatMap(options.firstIndex), to: i, of: options.count) }
+        if let new, new != at ?? chosen { Touch.play(.step) }
         withAnimation(spring) { at = new }
     }
 }

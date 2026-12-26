@@ -18,6 +18,9 @@ struct HeatGrid: View {
     var cellHeight: CGFloat?
     var corner = 0.24
     let pointed: Pointed<Cell>
+    /// The busiest cell, and which columns belong together, for what a trackpad lets you feel.
+    let peak: Cell?
+    let part: (Int) -> Int
     /// What to say beside the cell the pointer is on.
     let tip: (Cell) -> HeatTip
     var tap: (Cell) -> Void = { _ in }
@@ -56,7 +59,7 @@ struct HeatGrid: View {
             .onContinuousHover { phase in
                 var hit: Cell?
                 if case .active(let p) = phase { hit = cell(p, step, down) }
-                Touch.point(from: pointed.at, to: hit)
+                Touch.point(from: pointed.at.map(place), to: hit.map(place), peak: peak.map(place), exact: true)
                 pointed.move(to: hit)
             }
             .onTapGesture { p in if let hit = cell(p, step, down) { tap(hit) } }
@@ -64,7 +67,7 @@ struct HeatGrid: View {
                 .onChanged { v in
                     guard let hit = cell(v.location, step, down), hit != pointed.slid ?? pointed.at else { return }
                     let old = pointed.slid ?? pointed.at
-                    if hit.column != old?.column { Touch.slide(from: old?.column, to: hit.column, of: levels.count, width: step) } else { Touch.tick() }
+                    if hit == peak { Touch.play(.peak) } else { Touch.slide(from: old?.column, to: hit.column, of: levels.count, peak: nil, part: part) }
                     pointed.slid = hit
                     pointed.move(to: hit)
                 }
@@ -75,6 +78,7 @@ struct HeatGrid: View {
         }
     }
 
+    private func place(_ c: Cell) -> Int { c.column * 7 + c.row }
     private func shape(_ r: CGRect) -> Path { Path(roundedRect: r, cornerRadius: min(r.width, r.height) * corner, style: .continuous) }
 
     private func cell(_ p: CGPoint, _ step: CGFloat, _ down: CGFloat) -> Cell? {
@@ -196,7 +200,7 @@ struct DayClock: View {
     @State private var pointed = Pointed<Int>()
 
     var body: some View {
-        let peak = values.firstIndex(of: values.max() ?? 0) ?? 0
+        let busiest = Touch.peak(values), peak = busiest ?? 0
         GeometryReader { g in
             let face = Face(side: min(g.size.width, g.size.height), size: g.size)
             ZStack {
@@ -215,14 +219,14 @@ struct DayClock: View {
             .onContinuousHover { phase in
                 var hit: Int?
                 if case .active(let p) = phase { hit = face.hour(at: p) }
-                Touch.point(from: pointed.at, to: hit)
+                Touch.point(from: pointed.at, to: hit, peak: busiest, exact: true)
                 pointed.move(to: hit)
             }
-            // Turns like a dial, with a stronger tap where the day starts over.
+            // Turns like a dial: the quarters of the day, the busiest hour, and midnight, where it starts over.
             .gesture(DragGesture(minimumDistance: 4)
                 .onChanged { v in
                     guard let hour = face.hour(at: v.location, anywhere: true), hour != pointed.slid ?? pointed.at else { return }
-                    if hour == 0 { Touch.bump() } else { Touch.tick() }
+                    if hour == 0 { Touch.play(.end) } else if hour == busiest { Touch.play(.peak) } else if hour % 6 == 0 { Touch.play(.step) }
                     pointed.slid = hour
                     pointed.move(to: hour)
                 }

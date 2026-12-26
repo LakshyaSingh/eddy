@@ -89,8 +89,8 @@ struct YearPage: View {
     private func follow(_ x: CGFloat) { withAnimation(x == 0 ? .smooth(duration: 0.35) : nil) { pull = still ? 0 : x * 0.35 } }
     private func swipe(_ by: Int, _ count: Int) {
         let new = index + by
-        guard new >= 0, new < count else { return Touch.bump() }
-        if new == 0 || new == count - 1 { Touch.bump() } else { Touch.tick() }
+        guard new >= 0, new < count else { return Touch.play(.end) }
+        Touch.play(.step)
         go(to: new)
     }
     private func go(to new: Int) { forward = new >= index; withAnimation(.smooth(duration: 0.4)) { index = new } }
