@@ -1,9 +1,10 @@
-## Eddy 2.8.2
+## Eddy 2.9
 
-**Fewer taps, and each one means something.** Eddy no longer taps at every step along a chart. You now feel a tap only when:
+**The widget keeps up, even while Eddy is closed.** With "Keep checking while Eddy is closed" on, a small helper now follows along instead of checking only every 15 minutes.
 
-- Something settles into place: a tab, a period, a card, or a new week or month as you press and slide along a chart.
-- You are on the highest bar, the busiest day or the busiest hour. This is the only tap you get by pointing.
-- There is no further to go.
+- It rests until you use an agent, then checks that agent within about a minute.
+- It checks right after a limit resets and when your Mac wakes up.
+- It is less likely to miss a limit you use up just before a reset, so the notification comes.
+- Use on other devices still shows within about 15 minutes.
 
-To turn the taps off, choose View > Trackpad Taps.
+Open Eddy once after updating to switch to the new helper. You find the switch under Limits.

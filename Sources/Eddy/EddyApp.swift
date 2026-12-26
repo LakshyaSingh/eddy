@@ -25,11 +25,11 @@ private final class Delegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// Eddy is also its own background check: started with --watch it reads the limits once, without any window, and ends.
+/// Eddy is also its own helper: started with --watch it keeps the limits current, without any window.
 @main
 enum Start {
     static func main() async {
-        if CommandLine.arguments.contains("--watch") { _ = await Meter.check() } else { EddyApp.main() }
+        if CommandLine.arguments.contains("--watch") { await Helper.run() } else { EddyApp.main() }
     }
 }
 

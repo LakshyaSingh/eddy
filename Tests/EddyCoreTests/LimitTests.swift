@@ -64,3 +64,43 @@ private let now = Date(timeIntervalSince1970: 1_798_200_000)
     #expect(Yearbook.current(day(1, 5, 2027)) == 2026 && Yearbook.current(day(2, 5, 2027)) == 2027)
     #expect(Yearbook(2020, entries: entries, prompts: prompts, sessions: [:]).models.isEmpty)
 }
+
+@Test func asksOnlyWhenThereIsSomethingToLearn() {
+    let start = Date(timeIntervalSince1970: 1_800_000_000)
+    func board(_ asOf: Date) -> LimitBoard {
+        LimitBoard(readings: [LimitReading(agent: .claude, state: .signedOut, asOf: asOf), LimitReading(agent: .codex, state: .ok, limits: [Limit(name: "5-hour", used: 0.5, resets: start + 400)], asOf: asOf),
+                              LimitReading(agent: .grok, state: .ok, asOf: asOf)])
+    }
+    var p = Pace(board(start))
+    #expect(p.take(now: start) == Set(Agent.allCases))
+    p.learn(board(start + 1), asked: Set(Agent.allCases))
+    // Nothing happens: only the reset wakes it before the next round.
+    #expect(p.next(now: start + 1) == start + 420)
+    // Use is asked about a moment later, but not within a minute of the last time. A signed-out agent is left alone.
+    p.used(.grok, now: start + 5); p.used(.claude, now: start + 5)
+    #expect(p.take(now: start + 59).isEmpty)
+    #expect(p.take(now: start + 60) == [.grok])
+    p.used(.grok, now: start + 200); p.used(.grok, now: start + 205)
+    #expect(p.next(now: start + 205) == start + 210)
+    #expect(p.take(now: start + 210) == [.grok])
+    // Right after the reset, once.
+    #expect(p.take(now: start + 420) == [.codex])
+    #expect(p.take(now: start + 421).isEmpty)
+    // After a long sleep everyone, once. Who gave no new answer is asked again a minute later.
+    #expect(p.take(now: start + 30_000) == Set(Agent.allCases))
+    p.learn(board(start + 421), asked: [.codex])
+    #expect(p.next(now: start + 30_001) == start + 30_060)
+    #expect(p.take(now: start + 30_060) == [.codex])
+    p.learn(board(start + 421), asked: [])
+    #expect(p.next(now: start + 30_061) == start + 30_900)
+    // The clock was set back.
+    #expect(p.take(now: start) == Set(Agent.allCases))
+}
+
+@Test func widgetsUpdateOnlyForWhatShows() {
+    let t = Date(timeIntervalSince1970: 1_800_000_000)
+    func board(_ used: Double, _ reset: Date, _ asOf: Date) -> LimitBoard { LimitBoard(readings: [LimitReading(agent: .codex, state: .ok, limits: [Limit(name: "5-hour", used: used, resets: reset)], asOf: asOf)]) }
+    #expect(board(0.501, t, t).looks(like: board(0.504, t + 3, t + 900)))
+    #expect(!board(0.50, t, t).looks(like: board(0.52, t, t)))
+    #expect(!board(0.50, t, t).looks(like: board(0.50, t + 18_000, t)))
+}

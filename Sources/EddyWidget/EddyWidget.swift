@@ -5,7 +5,7 @@ import WidgetKit
 
 private struct Moment: TimelineEntry { let date: Date; let board: LimitBoard }
 
-/// Shows what the app or its background check last wrote. The widget itself asks nothing of any agent.
+/// Shows what the app or its helper last wrote. The widget itself asks nothing of any agent.
 private struct Provider: TimelineProvider {
     /// The sandbox gives the widget a home of its own, so the real one comes from the user record.
     private func board() -> LimitBoard {
@@ -22,12 +22,13 @@ private struct Provider: TimelineProvider {
         completion(Moment(date: .now, board: context.isPreview ? Self.sample : board()))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
-        let board = board(), now = Date.now, soon = now + 900
+        let board = board(), now = Date.now, later = now + 3600
         // A reset is known ahead of time, so the ring empties on the minute even if nothing else runs. The last day of a
         // countdown looks different, so that moment gets an entry too.
         let resets = board.readings.flatMap(\.limits).compactMap(\.resets)
         let moments = Set(resets + resets.map { $0 - 86399 }).filter { $0 > now && $0 < now + 172_800 }.sorted()
-        completion(Timeline(entries: [Moment(date: now, board: board)] + moments.map { Moment(date: $0, board: board) }, policy: .after(soon)))
+        // Eddy and its helper say when there is something new, so asking often would only use up what macOS allows.
+        completion(Timeline(entries: [Moment(date: now, board: board)] + moments.map { Moment(date: $0, board: board) }, policy: .after(later)))
     }
 }
 

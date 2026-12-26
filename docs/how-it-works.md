@@ -70,7 +70,7 @@ Under each limit Eddy says whether it should last until it resets, if you go on 
 Two switches, both off at first:
 
 - **Tell me when it resets** sends a notification when a limit starts over, if you had used 90% or more of it. Keep Eddy in an Applications folder, because macOS can refuse notifications from anywhere else.
-- **Keep checking while Eddy is closed** adds a job file to `~/Library/LaunchAgents` that starts Eddy without a window every 15 minutes. Turn the switch off before you delete Eddy, and the file goes too.
+- **Keep checking while Eddy is closed** adds a job file to `~/Library/LaunchAgents` that keeps a small helper running, which is Eddy without a window. It rests until macOS says that an agent’s session files changed, then asks that agent, at most once a minute. It also asks right after a reset, when your Mac wakes up, and every 15 minutes for what you used elsewhere, or every 30 in Low Power Mode. Turn the switch off before you delete Eddy, and the file goes too.
 
 To add a widget, right-click the desktop, choose Edit Widgets and search for Eddy. The widget runs in a sandbox that lets it read one file, the saved limits.
 

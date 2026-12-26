@@ -167,7 +167,7 @@ struct MenuPanel: View {
     @ViewBuilder private func panelSwitch(_ part: PanelPart) -> some View {
         switch part {
         case .alerts: PanelSwitch(title: part.title, state: meter.notifies ? "On" : "Off", symbol: "bell.fill", move: .ring, on: meter.notifies, help: "A notification when a limit you nearly used up starts over") { meter.setNotifies(!meter.notifies) }
-        case .background: PanelSwitch(title: part.title, state: meter.watches ? "On" : "Off", symbol: "clock.arrow.circlepath", move: .spin, on: meter.watches, help: "Keeps checking your limits every 15 minutes while Eddy is closed") { meter.setWatches(!meter.watches) }
+        case .background: PanelSwitch(title: part.title, state: meter.watches ? "On" : "Off", symbol: "clock.arrow.circlepath", move: .spin, on: meter.watches, help: "Keeps the widget and notifications current while Eddy is closed") { meter.setWatches(!meter.watches) }
         case .menuBar: PanelSwitch(title: part.title, state: shows == .limit ? "Limit" : "Spend", symbol: shows == .limit ? "gauge.with.dots.needle.67percent" : "dollarsign", move: .hop, on: nil, help: "What stands in the menu bar: today’s spend or your tightest limit") { shows = shows == .limit ? .spend : .limit }
         default:
             PanelSwitch(title: part.title, state: look.title, symbol: look == .system ? "circle.lefthalf.filled" : look == .light ? "sun.max.fill" : "moon.fill", move: .spin, on: nil, help: "Light, dark, or the same as your Mac") {

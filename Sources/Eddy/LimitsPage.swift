@@ -155,7 +155,7 @@ private struct AwayCard: View {
             CardTitle("When you hit a limit")
             row("Tell me when it resets", "A notification when a limit starts over, only if you had used 90% or more of it.",
                 Binding(get: { meter.notifies }, set: { meter.setNotifies($0) }))
-            row("Keep checking while Eddy is closed", "Every 15 minutes, for notifications and the widget. Nothing is sent to a model, so it uses none of your plan.",
+            row("Keep checking while Eddy is closed", "A small helper keeps the widget and notifications current. It rests until you use an agent, and uses none of your plan.",
                 Binding(get: { meter.watches }, set: { meter.setWatches($0) }))
             if let problem = meter.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill").font(.system(size: 13)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)

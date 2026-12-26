@@ -75,12 +75,23 @@ public struct LimitBoard: Codable, Hashable, Sendable {
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
     }
 
-    /// Asks every agent. None of this sends a prompt or uses up any of the plan.
+    /// Whether a widget would look the same. Agents give reset times that differ by moments, and when they said so is not shown.
+    public func looks(like other: LimitBoard) -> Bool {
+        readings.count == other.readings.count && zip(readings, other.readings).allSatisfy { a, b in
+            a.agent == b.agent && a.state == b.state && a.limits.count == b.limits.count && zip(a.limits, b.limits).allSatisfy { x, y in
+                x.name == y.name && Int((x.used * 100).rounded()) == Int((y.used * 100).rounded())
+                    && ((x.resets == nil && y.resets == nil) || abs((x.resets ?? .distantPast).timeIntervalSince(y.resets ?? .distantFuture)) < 60)
+            }
+        }
+    }
+
+    /// Asks every agent, or only some and keeps what the others said before. None of this sends a prompt or uses up any of the plan.
     /// Claude is not asked: its limits belong to Claude plans, and Eddy uses Claude through API billing only.
-    public static func read(home: String = NSHomeDirectory(), previous: LimitBoard = LimitBoard()) async -> LimitBoard {
-        async let codex = LimitReader.codex(home: home)
-        async let grok = LimitReader.grok(home: home)
+    public static func read(home: String = NSHomeDirectory(), only: Set<Agent> = Set(Agent.allCases), previous: LimitBoard = LimitBoard()) async -> LimitBoard {
+        async let codex = only.contains(.codex) ? LimitReader.codex(home: home) : LimitReading(agent: .codex, state: .unavailable)
+        async let grok = only.contains(.grok) ? LimitReader.grok(home: home) : LimitReading(agent: .grok, state: .unavailable)
         return LimitBoard(readings: [LimitReading(agent: .claude, state: .unavailable)] + (await [codex, grok]).map { new in
+            if !only.contains(new.agent), let old = previous.readings.first(where: { $0.agent == new.agent }) { return old }
             // A failed check says nothing new, so the last answer stands with its own date.
             if new.state == .unavailable, let old = previous.readings.first(where: { $0.agent == new.agent && $0.state == .ok }) { return old }
             return new

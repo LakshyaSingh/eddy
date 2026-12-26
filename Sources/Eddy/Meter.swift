@@ -3,7 +3,7 @@ import EddyCore
 import UserNotifications
 import WidgetKit
 
-/// What is left of each plan. Kept in a file, so the widget and the check that runs while Eddy is closed share it.
+/// What is left of each plan. Kept in a file, so the widget and the helper that runs while Eddy is closed share it.
 @MainActor @Observable
 final class Meter {
     private(set) var board = LimitBoard.load()
@@ -11,15 +11,36 @@ final class Meter {
     private(set) var checked = Date.distantPast
     /// Why a switch did not stay on.
     private(set) var problem: String?
+    @ObservationIgnored private var listener: DispatchSourceFileSystemObject?
 
     func run() async {
         // Eddy may have moved since the check was turned on.
         if watches, !Watch.isCurrent { setWatches(true) }
+        listen()
         while !Task.isCancelled {
             let since = checked.distance(to: .now), inView = NSApp.isActive || NSApp.windows.contains { $0.canBecomeMain && $0.isVisible && $0.occlusionState.contains(.visible) }
-            if since > (inView ? 290 : MenuBar.saved != .off ? 890 : .infinity) { await refresh() }
+            if since > (inView ? 290 : MenuBar.saved != .off && !watches ? 890 : .infinity) { await refresh() }
             try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))
         }
+    }
+
+    /// Takes over what the helper found, as soon as it saves it.
+    private func listen() {
+        let folder = LimitBoard.file().deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = open(folder.path, O_EVTONLY)
+        guard file >= 0 else { return }
+        let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file, eventMask: .write, queue: .main)
+        s.setEventHandler { [weak self] in MainActor.assumeIsolated { self?.reload() } }
+        s.setCancelHandler { close(file) }
+        s.resume()
+        listener = s
+    }
+    private func reload() {
+        guard !checking, let saved = (try? FileManager.default.attributesOfItem(atPath: LimitBoard.file().path))?[.modificationDate] as? Date, saved > checked else { return }
+        let new = LimitBoard.load()
+        checked = saved
+        if new != board { withAnimation(Motion.settle) { board = new } }
     }
 
     func refresh() async {
@@ -31,12 +52,13 @@ final class Meter {
         checking = false
     }
 
-    /// Reads the limits, saves them, and brings the notifications and widgets in line. The background check is only this.
-    static func check() async -> LimitBoard {
-        let old = LimitBoard.load(), new = await LimitBoard.read(previous: old)
+    /// Reads the limits, saves them, and brings the notifications and widgets in line. The helper does the same.
+    static func check(_ who: Set<Agent> = Set(Agent.allCases)) async -> LimitBoard {
+        let old = LimitBoard.load(), new = await LimitBoard.read(only: who, previous: old)
         try? new.save()
         await Alerts.schedule(new)
-        if new != old { WidgetCenter.shared.reloadAllTimelines() }
+        // macOS allows a widget only so many updates a day, so none is spent on one nobody could see.
+        if !new.looks(like: old) { WidgetCenter.shared.reloadAllTimelines() }
         return new
     }
 
@@ -46,9 +68,9 @@ final class Meter {
 
     func setWatches(_ on: Bool) {
         problem = nil
-        do { try Watch.set(on) } catch { problem = "macOS did not allow the background check. Look for Eddy under System Settings > General > Login Items & Extensions." }
+        do { try Watch.set(on) } catch { problem = "macOS did not allow the background helper. Look for Eddy under System Settings > General > Login Items & Extensions." }
         watches = Watch.on
-        // Without the check a notification could be missing while Eddy is closed, so the two go together.
+        // Without the helper a notification could be missing while Eddy is closed, so the two go together.
         if !on { setNotifies(false) }
     }
 
@@ -73,7 +95,7 @@ final class Meter {
     }
 }
 
-/// The check that runs while Eddy is closed: a job file that has macOS start Eddy with --watch every 15 minutes.
+/// The helper that runs while Eddy is closed: a job file that has macOS start Eddy with --watch and keep it running.
 /// The newer way, SMAppService, ties a job to one exact build unless the app has a paid signature, so it would stop at every update.
 enum Watch {
     private static let label = (Bundle.main.bundleIdentifier ?? "local.eddy.usage") + ".watch"
@@ -81,8 +103,14 @@ enum Watch {
 
     static var on: Bool { FileManager.default.fileExists(atPath: file.path) }
     static var isCurrent: Bool {
-        let job = (try? PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil)) as? [String: Any]
-        return (job?["ProgramArguments"] as? [String])?.first == Bundle.main.executablePath
+        guard let program = Bundle.main.executablePath, let saved = try? PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) else { return false }
+        return NSDictionary(dictionary: job(program)).isEqual(saved)
+    }
+
+    /// Runs as long as this Eddy exists, on the cores that save power.
+    private static func job(_ program: String) -> [String: Any] {
+        ["Label": label, "ProgramArguments": [program, "--watch"], "RunAtLoad": true, "KeepAlive": ["PathState": [program: true]], "ThrottleInterval": 30,
+         "ProcessType": "Background", "AssociatedBundleIdentifiers": [Bundle.main.bundleIdentifier ?? ""]]
     }
 
     static func set(_ on: Bool) throws {
@@ -93,10 +121,8 @@ enum Watch {
             if Self.on { try FileManager.default.removeItem(at: file) }
             return
         }
-        let job: [String: Any] = ["Label": label, "ProgramArguments": [program, "--watch"], "StartInterval": 900, "RunAtLoad": true, "ProcessType": "Background",
-                                  "AssociatedBundleIdentifiers": [Bundle.main.bundleIdentifier ?? ""]]
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: file, options: .atomic)
+        try PropertyListSerialization.data(fromPropertyList: job(program), format: .xml, options: 0).write(to: file, options: .atomic)
         do { try launchctl("bootstrap", domain, file.path) } catch { try? FileManager.default.removeItem(at: file); throw error }
     }
 
