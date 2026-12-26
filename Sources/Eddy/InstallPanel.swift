@@ -186,7 +186,7 @@ struct InstallButton: View {
     var body: some View {
         let spots = skill.spots
         Group {
-            if spots.isEmpty { Button("Install") { asking = true }.buttonStyle(MainButton(compact: true)).disabled(skill.problem != nil) } else {
+            if spots.isEmpty { LiveButton("Install", "arrow.down", .drop) { asking = true }.buttonStyle(MainButton(compact: true)).disabled(skill.problem != nil) } else {
                 Button { asking = true } label: {
                     HStack(spacing: 7) {
                         Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.accent)

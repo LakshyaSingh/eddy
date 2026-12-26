@@ -1,0 +1,17 @@
+# Building Eddy yourself
+
+Eddy is a Swift package without any third-party code. You need macOS 26 or later and Xcode 26 or later. It was last tested with Xcode 27.3 on macOS 27.3.
+
+```bash
+git clone https://github.com/LakshyaSingh/eddy.git
+cd eddy
+./build.sh --install
+```
+
+This builds `build.noindex/Eddy.app` and copies it to `/Applications`. Leave out `--install` to only build.
+
+- `swift test` runs the tests.
+- `swift run -c release eddy-check` prints the totals as JSON.
+- `./release.sh` builds `build.noindex/Eddy.dmg` for Apple silicon and Intel. With `--publish` it also puts it on GitHub as a release, with the notes from `Support/notes.md`.
+
+A copy you built tells you about new versions but does not replace itself. Pull and build again to update it.

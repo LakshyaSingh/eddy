@@ -39,17 +39,20 @@ struct EddyApp: App {
     @State private var studio = Studio()
     @State private var meter: Meter
     @State private var icons = ProjectIcons()
+    @State private var updater: Updater
     @Environment(\.scenePhase) private var phase
     @Environment(\.openWindow) private var open
     @AppStorage(MenuBar.key) private var menuBar = MenuBar.spend
 
     /// The menu bar needs both with the window closed, so neither belongs to the window.
     init() {
-        let model = AppModel(), meter = Meter()
+        let model = AppModel(), meter = Meter(), updater = Updater()
         _model = State(initialValue: model)
         _meter = State(initialValue: meter)
+        _updater = State(initialValue: updater)
         Task { await model.run() }
         Task { await meter.run() }
+        Task { await updater.run() }
     }
 
     var body: some Scene {
@@ -59,6 +62,7 @@ struct EddyApp: App {
                 .environment(studio)
                 .environment(meter)
                 .environment(icons)
+                .environment(updater)
                 .frame(minWidth: 940, minHeight: 640)
                 // Several pages show them. Looks again only when there is a new project.
                 .task(id: model.library.folders.count) { await icons.load(model.library) }
@@ -67,6 +71,7 @@ struct EddyApp: App {
         .onChange(of: phase) { Task { if phase == .active { await model.wake() } else { await model.rest() } } }
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .appInfo) { Button("Check for Updates…") { open(id: UpdateView.window); Task { await updater.check() } } }
             CommandGroup(replacing: .appSettings) { Button("Appearance…") { open(id: AppearanceView.window) }.keyboardShortcut(",") }
             CommandGroup(after: .toolbar) {
                 Button("Refresh") { Task { await model.refresh() } }.keyboardShortcut("r")
@@ -81,13 +86,16 @@ struct EddyApp: App {
         // Closed last time, with the number still in the menu bar, does not mean closed for good.
         .defaultLaunchBehavior(.presented)
         MenuBarExtra(isInserted: Binding(get: { menuBar != .off }, set: { if !$0 { menuBar = .off } })) {
-            MenuPanel().environment(model).environment(meter)
+            MenuPanel().environment(model).environment(meter).environment(icons).environment(updater)
         } label: {
             MenuNumber(shows: menuBar).environment(model).environment(meter)
         }
         .menuBarExtraStyle(.window)
         // Not a Settings scene: macOS would add a second menu item, called Settings, for the same window.
         Window("Appearance", id: AppearanceView.window) { AppearanceView() }
+            .windowResizability(.contentSize).defaultPosition(.center).commandsRemoved()
+            .defaultLaunchBehavior(.suppressed).restorationBehavior(.disabled)
+        Window("Software Update", id: UpdateView.window) { UpdateView().environment(updater) }
             .windowResizability(.contentSize).defaultPosition(.center).commandsRemoved()
             .defaultLaunchBehavior(.suppressed).restorationBehavior(.disabled)
     }

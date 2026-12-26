@@ -104,10 +104,10 @@ private struct AskFirstCard: View {
                     Spacer(minLength: 12)
                     if let mine {
                         Button("Read") { reading = mine }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.accent)
-                        if new { Button("Update") { if mine.body == mine.lessons { update(mine, fresh) } else { replacing = true } }.buttonStyle(MainButton(compact: true)) }
+                        if new { LiveButton("Update", "arrow.triangle.2.circlepath", .spin) { if mine.body == mine.lessons { update(mine, fresh) } else { replacing = true } }.buttonStyle(MainButton(compact: true)) }
                         else { InstallButton(skill: mine) }
                     } else {
-                        Button("Make the Skill") {
+                        LiveButton("Make the Skill", "wand.and.sparkles", .wave) {
                             studio.save(fresh)
                             reading = studio.askFirst
                         }

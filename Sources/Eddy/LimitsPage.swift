@@ -65,7 +65,7 @@ private struct LimitCard: View {
                 Text(why).font(.system(size: 13)).lineSpacing(2).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
                 if reading?.state == .signedOut, let a = Assistant(rawValue: agent.rawValue) {
                     CommandLineText(a.signIn)
-                    Button("Check Again") { Task { await meter.refresh() } }.disabled(meter.checking)
+                    LiveButton("Check Again", "arrow.clockwise", .spin) { Task { await meter.refresh() } }.disabled(meter.checking)
                 }
                 Spacer(minLength: 0)
             }

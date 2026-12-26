@@ -30,7 +30,7 @@ struct AnalyzeBar: View {
             Spacer(minLength: 0)
             if new > 0 || older {
                 AIMenu()
-                Button(older ? "Build Them" : "Update") { ready ? studio.start(app) : (looking = true) }.buttonStyle(.glassProminent).disabled(studio.checking)
+                LiveButton(older ? "Build Them" : "Update", older ? "wand.and.sparkles" : "arrow.triangle.2.circlepath", older ? .wave : .spin) { ready ? studio.start(app) : (looking = true) }.buttonStyle(.glassProminent).disabled(studio.checking)
             }
             Menu {
                 if new == 0, !older { Button("Analyze Again") { ready ? studio.start(app) : (looking = true) } }
@@ -65,7 +65,7 @@ struct AnalyzeBar: View {
                 HStack(spacing: 10) { ForEach(Assistant.allCases) { choice($0) } }
                 if ready, s.models.count > 1 { ModelMenu() }
                 if studio.checking && !ready { ProgressView().controlSize(.small).frame(height: 36) } else if ready {
-                    Button("Analyze") { studio.start(app) }.buttonStyle(MainButton()).disabled(studio.shelfProblem != nil)
+                    LiveButton("Analyze", "sparkles", .twinkle, size: 15) { studio.start(app) }.buttonStyle(MainButton()).disabled(studio.shelfProblem != nil)
                 } else { SetUp() }
                 HStack(spacing: 5) {
                     Text(ready ? "Your prompts go to \(s.assistant.name), without the keys and passwords Eddy finds." : "You can also copy the request into any AI.")

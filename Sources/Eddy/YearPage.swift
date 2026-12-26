@@ -60,8 +60,8 @@ struct YearPage: View {
                 Button { withAnimation { if i == slides.count - 1 { forward = false; index = 0; playing = true } else { playing.toggle() } } } label: {
                     Label(i == slides.count - 1 ? "Play Again" : playing ? "Pause" : "Play", systemImage: i == slides.count - 1 ? "arrow.counterclockwise" : playing ? "pause.fill" : "play.fill").frame(minWidth: 84)
                 }
-                Button { save(slides[i], book) } label: { Label("Save Image", systemImage: "square.and.arrow.down") }
-                Button { share(slides[i], book) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                LiveButton("Save Image", "square.and.arrow.down", .drop) { save(slides[i], book) }
+                LiveButton("Share", "square.and.arrow.up", .hop) { share(slides[i], book) }
                     .buttonStyle(.glassProminent).background(ShareAnchor(box: anchor))
             }
             .controlSize(.large)

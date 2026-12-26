@@ -10,7 +10,7 @@ struct SourcesPage: View {
             PriceCard().reveal(1)
 
             VStack(alignment: .leading, spacing: 18) {
-                CardTitle("Where the numbers come from", "Eddy opens these folders read-only and downloads a public price list. Nothing about you leaves this Mac unless you press Analyze or Suggest in the Library, which sends the text you can review there to the AI you chose.")
+                CardTitle("Where the numbers come from", "Eddy opens these folders read-only. It downloads a public price list and looks for new versions of itself. Nothing about you leaves this Mac unless you press Analyze or Suggest in the Library, which sends the text you can review there to the AI you chose.")
                 ForEach(app.library.sources) { s in
                     HStack(alignment: .top, spacing: 12) {
                         Circle().fill(s.files == 0 ? Theme.other : Theme.accent).frame(width: 9, height: 9).padding(.top, 5)

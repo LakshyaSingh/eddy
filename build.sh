@@ -4,9 +4,11 @@
 set -euo pipefail
 cd "${0:A:h}"
 
-swift build -c release --product Eddy
-swift build -c release --product EddyWidget
-bin=$(swift build -c release --show-bin-path)
+# UNIVERSAL=1 adds Intel, for a copy to share.
+arch=(); [[ -n "${UNIVERSAL:-}" ]] && arch=(--arch arm64 --arch x86_64)
+swift build -c release $arch --product Eddy
+swift build -c release $arch --product EddyWidget
+bin=$(swift build -c release $arch --show-bin-path)
 # The folder's name keeps Spotlight out, so macOS does not find a second Eddy in it.
 app=build.noindex/Eddy.app
 rm -rf "$app"

@@ -10,17 +10,17 @@ struct RootView: View {
         NavigationSplitView {
             List(selection: Binding(get: { app.page }, set: { if let p = $0 { app.go(to: p) } })) {
                 Section {
-                    ForEach(app.pages.filter { !Page.library.contains($0) }) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    ForEach(app.pages.filter { !Page.library.contains($0) }) { PageRow(page: $0).tag($0) }
                 }
                 Section("Library") {
-                    ForEach(Page.library) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    ForEach(Page.library) { PageRow(page: $0).tag($0) }
                 }
                 Section("Show") {
                     AgentRow(agent: nil)
                     ForEach(Agent.allCases) { AgentRow(agent: $0) }
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) { AppearanceRow() }
+            .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { UpdateRow(); AppearanceRow() } }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } detail: {
             Group {
@@ -108,6 +108,7 @@ private struct AgentRow: View {
     let agent: Agent?
     @State private var over = false
     @State private var refused = 0
+    @State private var plays = 0
 
     var body: some View {
         let on = agent.map { !app.hidden.contains($0) } ?? app.hidden.isEmpty
@@ -115,12 +116,13 @@ private struct AgentRow: View {
         let last = on && app.hidden.count == Agent.allCases.count - 1
         let cost = agent.map { app.agentCosts[$0] ?? 0 } ?? app.agentCosts.values.reduce(0, +)
         Button {
+            plays += 1
             if let agent { if last { refused += 1 } else { app.toggle(agent) } } else { app.showAll() }
         } label: {
             HStack(spacing: 7) {
                 HStack(spacing: 7) {
                     Group {
-                        if let agent { Logo(agent.name, size: 14, color: LimitLook.color(agent)) } else { Image(systemName: "square.grid.2x2.fill").font(.system(size: 11)).foregroundStyle(.secondary).accessibilityHidden(true) }
+                        if let agent { Logo(agent.name, size: 14, color: LimitLook.color(agent)) } else { LiveIcon("square.grid.2x2.fill", .quarter, plays: plays, size: 11).font(.system(size: 11)).foregroundStyle(.secondary) }
                     }
                     .frame(width: 16)
                     Text(agent?.name ?? "All agents").lineLimit(1)

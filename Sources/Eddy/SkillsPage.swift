@@ -19,7 +19,7 @@ struct SkillsPage: View {
                     HStack(alignment: .bottom) {
                         CardHeading("Made for you", "Click one to read it. Install it for all projects or a single one.")
                         Spacer()
-                        Button { open = Skill(name: "", title: "New skill", about: "", body: "") } label: { Label("New Skill", systemImage: "plus") }.buttonStyle(.glass)
+                        LiveButton("New Skill", "plus", .quarter) { open = Skill(name: "", title: "New skill", about: "", body: "") }.buttonStyle(.glass)
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], spacing: 14) {
                         ForEach(all ? skills : Array(skills.prefix(6))) { s in SkillCard(skill: s) { open = s } }

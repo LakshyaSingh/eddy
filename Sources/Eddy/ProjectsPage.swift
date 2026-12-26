@@ -48,7 +48,7 @@ private struct AskForIcons: View {
             }
             Spacer()
             if icons.looking { ProgressView().controlSize(.small) } else {
-                Button("Find Icons") { Task { await icons.allow(app.library) } }.buttonStyle(MainButton(compact: true))
+                LiveButton("Find Icons", "magnifyingglass", .hop) { Task { await icons.allow(app.library) } }.buttonStyle(MainButton(compact: true))
             }
         }
         .card(padding: 18)
