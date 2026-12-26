@@ -59,15 +59,21 @@ Skills and reports are saved in `library.json` in the same folder.
 
 ## Sessions
 
+![Sessions: every session with its project, model, turns and cost, under a search field](docs/sessions.jpg)
+
 Every session with its cost. Search looks through titles, projects and everything you typed, in your whole history and not only the chosen period. It does not search the agents' replies. Click a session to see its models, effort, how much context it carried and your prompts, and to copy the command that opens it again. That works as long as the agent still keeps the session's log.
 
 Clicking a day, a model, an effort level or a change in Before & After leads to the sessions behind it.
 
 ## Before & After
 
+![Before & After: two weeks side by side, and how much of the difference came from prompts, requests, tokens and price](docs/compare.jpg)
+
 Compares two periods: the last 7 or 30 whole days with the ones before, this month with the same days of last month, or any dates you pick. Cost is prompts × requests per prompt × tokens per request × price per token, and the page shows how much of the difference each of the four made. Together they are the whole difference. Periods of different lengths are compared per day.
 
 ## Lighter Start
+
+![Lighter Start: how many tokens load before you type, month by month, and what could go](docs/start.jpg)
 
 Shows how many tokens Claude Code and Codex load before you type anything, how that has grown, and about what it costs to carry along. For Claude Code it also lists what is in there, and the skills and connectors you have not used in 60 days, with how to remove them. Eddy removes nothing itself. The total is exact. The parts are worked out from the length of their text.
 
@@ -78,6 +84,8 @@ Eddy looks in each project's folder for its own icon: app icons, Icon Composer f
 macOS asks before an app looks inside Documents, Desktop or Downloads, so Eddy waits until you press Find Icons. It keeps small copies in its own folder and sends nothing anywhere.
 
 ## Limits, notifications and the widget
+
+![Limits: how much of each Codex limit is used, and whether it should last](docs/limits.jpg)
 
 The Limits page shows how much of each plan you have used and when it starts over. Nothing is sent to a model, so checking uses none of your plan.
 
