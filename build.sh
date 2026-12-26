@@ -3,6 +3,7 @@
 # Private/logos.json, if you have one, goes only into the installed copy.
 set -euo pipefail
 cd "${0:A:h}"
+source Support/signing.sh
 
 # UNIVERSAL=1 adds Intel, for a copy to share.
 arch=(); [[ -n "${UNIVERSAL:-}" ]] && arch=(--arch arm64 --arch x86_64)
@@ -30,8 +31,8 @@ widget="$app/Contents/PlugIns/EddyWidget.appex"
 widget_built="$widget"
 cp Support/Widget-Info.plist "$widget/Contents/Info.plist"
 cp "$bin/EddyWidget" "$widget/Contents/MacOS/EddyWidget"
-codesign --force --sign - --entitlements Support/Widget.entitlements "$widget"
-codesign --force --sign - "$app"
+"${sign[@]}" --entitlements Support/Widget.entitlements "$widget"
+"${sign[@]}" "$app"
 echo "Built $app"
 
 if [[ "${1:-}" == "--install" ]]; then
@@ -49,9 +50,9 @@ if [[ "${1:-}" == "--install" ]]; then
         widget=/Applications/.Eddy-new.app/Contents/PlugIns/EddyWidget.appex
         mkdir -p "$widget/Contents/Resources"
         cp Private/logos.json "$widget/Contents/Resources/"
-        codesign --force --sign - --entitlements Support/Widget.entitlements "$widget"
+        "${sign[@]}" --entitlements Support/Widget.entitlements "$widget"
     fi
-    codesign --force --sign - /Applications/.Eddy-new.app
+    "${sign[@]}" /Applications/.Eddy-new.app
     rm -rf /Applications/Eddy.app
     mv /Applications/.Eddy-new.app /Applications/Eddy.app
     # macOS must know the widget of the installed copy only. Were it to use the one in build.noindex/, the next build would take

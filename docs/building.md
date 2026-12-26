@@ -16,3 +16,5 @@ This builds `build.noindex/Eddy.app` and copies it to `/Applications`. Leave out
 - `Support/DMG/background.swift` draws the picture in the window of the disk image. Its first lines say how to run it.
 
 A copy you built tells you about new versions but does not replace itself. Pull and build again to update it.
+
+macOS ties what you allow an app to its signature. The copies on GitHub are signed with the same key every time, so it asks once. A copy you built has a signature of its own each time, so macOS can ask again after you build a new one, for example about project icons in Documents.

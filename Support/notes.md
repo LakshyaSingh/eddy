@@ -1,5 +1,4 @@
-## Eddy 2.7
+## Eddy 2.7.1
 
-### New
-- **The sidebar comes when you need it.** With the sidebar collapsed, move the pointer to the left edge of the window and it slides out. Move away and it goes again.
-- Eddy remembers whether you left the sidebar open or collapsed.
+### Fixed
+- **macOS remembers what you allow.** Until now it could ask again after every update whether Eddy may look for project icons in Documents. It can ask one last time after this one.

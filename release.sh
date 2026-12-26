@@ -3,9 +3,11 @@
 # with the notes from Support/notes.md. Copies of Eddy that came from a disk image then offer it as an update.
 set -euo pipefail
 cd "${0:A:h}"
+source Support/signing.sh
 version=$(plutil -extract CFBundleShortVersionString raw Support/Info.plist)
 
 if [[ "${1:-}" == "--publish" ]]; then
+    [[ -f $signing ]] || { echo "The signing key is missing. Without it macOS asks everyone for their permissions again." >&2; exit 1; }
     [[ -z $(git status --porcelain) ]] || { echo "Commit everything first, so the release matches the code." >&2; exit 1; }
     git fetch -q origin
     [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] || { echo "Push to main first, so the release matches the code." >&2; exit 1; }
@@ -18,7 +20,7 @@ rm -rf $stage $image && mkdir -p $stage/.background
 ditto build.noindex/Eddy.app $stage/Eddy.app
 # Tells Eddy that it may replace itself with a newer download.
 plutil -insert EddyDownload -bool true $stage/Eddy.app/Contents/Info.plist
-codesign --force --sign - $stage/Eddy.app
+"${sign[@]}" $stage/Eddy.app
 codesign --verify --deep --strict $stage/Eddy.app
 ln -s /Applications $stage/Applications
 # Where the icons sit in the window. Finder wrote this file once for a disk of the same name.
