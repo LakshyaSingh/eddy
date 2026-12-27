@@ -1,3 +1,5 @@
-## Eddy 2.10.3
+## Eddy 2.10.4
 
-**One Eddy in Spotlight.** After an update, Spotlight could list Eddy twice. From this version on, an update keeps the same app and only replaces what is inside, which should prevent that. If you see two now, restart your Mac once.
+**The widget keeps up after an update, again.** Version 2.10.3 could leave the old widget running after an update, so it stood still. Open Eddy once after updating, and it replaces the widget by itself.
+
+**New since 2.10.3:** an update keeps the same app and only replaces what is inside, so Spotlight should list Eddy once. If you see two, restart your Mac once.

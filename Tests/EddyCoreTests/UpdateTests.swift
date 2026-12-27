@@ -45,4 +45,21 @@ struct UpdateTests {
         #expect(throws: (any Error).self) { try AppSwap.swap(app, with: new) }
         #expect(try String(contentsOf: app.appending(path: "Contents/version"), encoding: .utf8) == "new")
     }
+
+    @Test func knowsAProgramWhoseFileAnUpdateTookAway() throws {
+        let fm = FileManager.default, home = fm.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? fm.removeItem(at: home) }
+        for name in ["A.app", "B.app"] {
+            try fm.createDirectory(at: home.appending(path: name + "/Contents"), withIntermediateDirectories: true)
+            try fm.copyItem(atPath: "/bin/sleep", toPath: home.appending(path: name + "/Contents/program").path)
+        }
+        let app = home.appending(path: "A.app"), new = home.appending(path: "B.app"), p = Process()
+        p.executableURL = app.appending(path: "Contents/program")
+        p.arguments = ["20"]
+        try p.run()
+        defer { p.terminate() }
+        try AppSwap.swap(app, with: new)
+        try fm.removeItem(at: new)
+        #expect(RunningProgram.started(p.processIdentifier) == app.appending(path: "Contents/program").path)
+    }
 }

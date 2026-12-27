@@ -121,10 +121,10 @@ enum OldWidget {
         let count = Int(proc_listallpids(&ids, Int32(ids.count * MemoryLayout<pid_t>.size)))
         var ended = false
         for id in ids.prefix(max(0, count)) where id > 0 {
-            var info = proc_bsdinfo(), path = [CChar](repeating: 0, count: 4096)
+            var info = proc_bsdinfo()
             let size = Int32(MemoryLayout<proc_bsdinfo>.size)
             guard proc_pidinfo(id, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_uid == getuid(), info.pbi_start_tvsec < placed,
-                  proc_pidpath(id, &path, UInt32(path.count)) > 0, String(cString: path) == program else { continue }
+                  RunningProgram.started(id) == program else { continue }
             if kill(id, SIGTERM) == 0 { ended = true }
         }
         // A moment later, so macOS starts the new one and does not ask the old one while it ends.

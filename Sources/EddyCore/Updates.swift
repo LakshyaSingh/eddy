@@ -78,3 +78,15 @@ public enum AppSwap {
         }
     }
 }
+
+public enum RunningProgram {
+    /// The path a process was started from. Where its file is now would not do: an update moves the old file away and deletes it.
+    public static func started(_ id: pid_t) -> String? {
+        var what = [CTL_KERN, KERN_PROCARGS2, id], size = 0
+        guard sysctl(&what, 3, nil, &size, nil, 0) == 0, size > 4 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: size)
+        // First the number of arguments, then the path.
+        guard sysctl(&what, 3, &bytes, &size, nil, 0) == 0, size > 4 else { return nil }
+        return String(decoding: bytes[4..<size].prefix { $0 != 0 }, as: UTF8.self)
+    }
+}
