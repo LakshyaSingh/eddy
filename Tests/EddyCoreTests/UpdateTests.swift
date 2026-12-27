@@ -24,4 +24,25 @@ struct UpdateTests {
         #expect(throws: (any Error).self) { try Release(json: json(image: "http://example.com/Eddy.dmg")) }
         #expect(throws: (any Error).self) { try Release(json: Data("{}".utf8)) }
     }
+
+    @Test func updateKeepsTheAppsOwnFolder() throws {
+        let fm = FileManager.default, home = fm.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? fm.removeItem(at: home) }
+        func make(_ name: String, _ text: String) throws -> URL {
+            let app = home.appending(path: name)
+            try fm.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: app.appending(path: "Contents/version"))
+            return app
+        }
+        let app = try make("A.app", "old"), new = try make("B.app", "new")
+        func number() throws -> Int? { try fm.attributesOfItem(atPath: app.path)[.systemFileNumber] as? Int }
+        let before = try number()
+        try AppSwap.swap(app, with: new)
+        #expect(try String(contentsOf: app.appending(path: "Contents/version"), encoding: .utf8) == "new")
+        #expect(try number() == before)
+        // Without anything to put in place, the app stays as it is.
+        try fm.removeItem(at: new)
+        #expect(throws: (any Error).self) { try AppSwap.swap(app, with: new) }
+        #expect(try String(contentsOf: app.appending(path: "Contents/version"), encoding: .utf8) == "new")
+    }
 }

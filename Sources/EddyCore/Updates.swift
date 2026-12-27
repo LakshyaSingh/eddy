@@ -62,3 +62,19 @@ public struct Release: Equatable, Sendable {
         return data
     }
 }
+
+/// Puts a new version of an app in place of the old one.
+public enum AppSwap {
+    /// Exchanges what is inside the two apps in one step, so there is never half an app. The app's own folder stays, because to
+    /// Spotlight a new folder is another app, and it may list both until the next restart. `new` holds the old version afterwards.
+    public static func swap(_ app: URL, with new: URL) throws {
+        let fm = FileManager.default
+        if renamex_np(new.appending(path: "Contents").path, app.appending(path: "Contents").path, UInt32(RENAME_SWAP)) == 0 {
+            // macOS looks at this date to notice a new version.
+            try? fm.setAttributes([.modificationDate: Date.now], ofItemAtPath: app.path)
+        } else {
+            // Not every disk can exchange folders.
+            _ = try fm.replaceItemAt(app, withItemAt: new)
+        }
+    }
+}

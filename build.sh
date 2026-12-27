@@ -42,8 +42,8 @@ if [[ "${1:-}" == "--install" ]]; then
         echo "/Applications/Eddy.app is another app, so nothing was installed. Move or rename it first." >&2
         exit 1
     fi
-    # Swap the whole bundle, so a copy that is still running keeps its own files until it quits.
-    rm -rf /Applications/.Eddy-new.app
+    # A copy that is still running keeps its own files until it quits.
+    rm -rf /Applications/.Eddy-new.app /Applications/.Eddy-old.app
     ditto "$app" /Applications/.Eddy-new.app
     if [[ -f Private/logos.json ]]; then
         cp Private/logos.json /Applications/.Eddy-new.app/Contents/Resources/
@@ -53,8 +53,16 @@ if [[ "${1:-}" == "--install" ]]; then
         "${sign[@]}" --entitlements Support/Widget.entitlements "$widget"
     fi
     "${sign[@]}" /Applications/.Eddy-new.app
-    rm -rf /Applications/Eddy.app
-    mv /Applications/.Eddy-new.app /Applications/Eddy.app
+    if [[ -d /Applications/Eddy.app/Contents ]]; then
+        # Only the inside is new. To Spotlight a new folder is another app, and it may list both until the next restart.
+        mkdir /Applications/.Eddy-old.app
+        mv /Applications/Eddy.app/Contents /Applications/.Eddy-old.app/Contents
+        mv /Applications/.Eddy-new.app/Contents /Applications/Eddy.app/Contents || { mv /Applications/.Eddy-old.app/Contents /Applications/Eddy.app/Contents; exit 1; }
+        touch /Applications/Eddy.app
+        rm -rf /Applications/.Eddy-new.app /Applications/.Eddy-old.app
+    else
+        mv /Applications/.Eddy-new.app /Applications/Eddy.app
+    fi
     # macOS must know the widget of the installed copy only. Were it to use the one in build.noindex/, the next build would take
     # that away and macOS would remove the widget from the desktop.
     register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister

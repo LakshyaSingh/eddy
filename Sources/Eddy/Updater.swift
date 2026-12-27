@@ -93,7 +93,7 @@ private enum Installer {
             do {
                 try fm.copyItem(at: new, to: copy)
                 // The running copy keeps its own files until it quits.
-                _ = try fm.replaceItemAt(app, withItemAt: copy)
+                try AppSwap.swap(app, with: copy)
             } catch { throw Failure.swap(error.localizedDescription) }
         } catch { problem = error }
         try? fm.removeItem(at: copy)
