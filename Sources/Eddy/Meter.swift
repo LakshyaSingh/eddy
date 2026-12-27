@@ -13,6 +13,19 @@ final class Meter {
     private(set) var problem: String?
     @ObservationIgnored private var listener: DispatchSourceFileSystemObject?
 
+    /// Left out of the widget and the menu bar. The Limits page and the notifications still cover every agent.
+    private(set) var hidden = LimitBoard.hidden()
+    var shown: LimitBoard { board.without(hidden) }
+
+    func show(_ agent: Agent, _ on: Bool) {
+        var new = hidden
+        if on { new.remove(agent) } else { new.insert(agent) }
+        guard new != hidden, new.count < Agent.allCases.count else { return }
+        do { try LimitBoard.hide(new) } catch { problem = "Your choice could not be saved."; return }
+        withAnimation(Motion.settle) { hidden = new }
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
     func run() async {
         // Eddy may have moved since the check was turned on.
         if watches, !Watch.isCurrent { setWatches(true) }

@@ -3,14 +3,14 @@ import SwiftUI
 import EddyCore
 import WidgetKit
 
-private struct Moment: TimelineEntry { let date: Date; let board: LimitBoard }
+private struct Moment: TimelineEntry { let date: Date; let board: LimitBoard; var hidden: Set<Agent> = [] }
 
 /// Shows what the app or its helper last wrote. The widget itself asks nothing of any agent.
 private struct Provider: TimelineProvider {
     /// The sandbox gives the widget a home of its own, so the real one comes from the user record.
-    private func board() -> LimitBoard {
-        guard let home = getpwuid(getuid())?.pointee.pw_dir else { return LimitBoard() }
-        return .load(home: String(cString: home))
+    private func saved() -> (board: LimitBoard, hidden: Set<Agent>) {
+        guard let home = getpwuid(getuid())?.pointee.pw_dir.map({ String(cString: $0) }) else { return (LimitBoard(), []) }
+        return (.load(home: home), LimitBoard.hidden(home: home))
     }
     static let sample = LimitBoard(readings: [
         LimitReading(agent: .claude, state: .ok, limits: [Limit(name: "5-hour", used: 0.62, resets: .now + 8040), Limit(name: "Weekly", used: 0.31, resets: .now + 300_000)]),
@@ -19,25 +19,27 @@ private struct Provider: TimelineProvider {
     ])
     func placeholder(in context: Context) -> Moment { Moment(date: .now, board: Self.sample) }
     func getSnapshot(in context: Context, completion: @escaping (Moment) -> Void) {
-        completion(Moment(date: .now, board: context.isPreview ? Self.sample : board()))
+        if context.isPreview { return completion(Moment(date: .now, board: Self.sample)) }
+        let (board, hidden) = saved()
+        completion(Moment(date: .now, board: board, hidden: hidden))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
-        let board = board(), now = Date.now, later = now + 3600
+        let (board, hidden) = saved(), now = Date.now, later = now + 3600
         // A reset is known ahead of time, so the ring empties on the minute even if nothing else runs. The last day of a
         // countdown looks different, so that moment gets an entry too.
         let resets = board.readings.flatMap(\.limits).compactMap(\.resets)
         let moments = Set(resets + resets.map { $0 - 86399 }).filter { $0 > now && $0 < now + 172_800 }.sorted()
         // Eddy and its helper say when there is something new, so asking often would only use up what macOS allows.
-        completion(Timeline(entries: [Moment(date: now, board: board)] + moments.map { Moment(date: $0, board: board) }, policy: .after(later)))
+        completion(Timeline(entries: ([now] + moments).map { Moment(date: $0, board: board, hidden: hidden) }, policy: .after(later)))
     }
 }
 
 private struct All: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "all", provider: Provider()) { m in
-            AllLimits(board: m.board, now: m.date).containerBackground(.background, for: .widget)
+            AllLimits(board: m.board, hidden: m.hidden, now: m.date).containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName("All Limits").description("What you have used, and when it resets.")
+        .configurationDisplayName("All Limits").description("The agents you choose in Eddy, under Limits.")
         .supportedFamilies([.systemMedium])
     }
 }

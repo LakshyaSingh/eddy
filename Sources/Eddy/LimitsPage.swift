@@ -182,17 +182,42 @@ private struct WidgetCard: View {
         HStack(spacing: 36) {
             VStack(alignment: .leading, spacing: 10) {
                 CardTitle("Keep it on your desktop")
-                Text("Right-click the desktop, choose Edit Widgets, and search for Eddy. There is one with all three, and a small one for each. They count down on their own, even when Eddy is closed.")
+                Text("Right-click the desktop, choose Edit Widgets, and search for Eddy. There is one for the agents you choose here, and a small one for each. They count down on their own, even when Eddy is closed.")
                     .font(.system(size: 13)).lineSpacing(2).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+                Text("Show in the widget and the menu bar").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink).padding(.top, 6)
+                AgentChoice()
             }
             Spacer(minLength: 0)
-            AllLimits(board: meter.board, now: now)
+            AllLimits(board: meter.board, hidden: meter.hidden, now: now)
                 .padding(16)
                 .frame(width: 338, height: 158)
                 .background(Theme.canvas, in: .rect(cornerRadius: 24, style: .continuous))
                 .foregroundStyle(Theme.ink)
         }
         .card()
+    }
+}
+
+/// Which agents the widget and the menu bar show. At least one stays.
+struct AgentChoice: View {
+    @Environment(Meter.self) private var meter
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(Agent.allCases) { a in
+                let on = !meter.hidden.contains(a), last = on && meter.hidden.count == Agent.allCases.count - 1
+                Button { meter.show(a, !on) } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 13)).foregroundStyle(on ? Theme.accent : Theme.quiet).contentTransition(.symbolEffect(.replace))
+                        Text(a.name).font(.system(size: 12, weight: .medium)).foregroundStyle(on ? Theme.ink : Theme.quiet).lineLimit(1).fixedSize()
+                    }
+                    .padding(.leading, 6).padding(.trailing, 8).frame(height: 30)
+                    .background(Theme.ink.opacity(0.06), in: .capsule).contentShape(.capsule)
+                }
+                .buttonStyle(PressStyle()).disabled(last)
+                .help(last ? "One agent always stays." : on ? "Leave \(a.name) out" : "Show \(a.name)")
+                .accessibilityLabel(a.name).accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
+            }
+        }
     }
 }
 

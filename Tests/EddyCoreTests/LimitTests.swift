@@ -38,6 +38,21 @@ private let now = Date(timeIntervalSince1970: 1_798_200_000)
     #expect(board.readings[1].limits[0].at(now).used == 0)
 }
 
+@Test func agentsCanBeLeftOut() throws {
+    let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: home) }
+    #expect(LimitBoard.hidden(home: home).isEmpty)
+    try LimitBoard.hide([.grok], home: home)
+    let board = LimitBoard(readings: [LimitReading(agent: .codex, state: .ok), LimitReading(agent: .grok, state: .ok, limits: [Limit(name: "Weekly", used: 0.9, resets: nil)])])
+    // Saving new limits must not bring an agent back.
+    try board.save(home: home)
+    #expect(LimitBoard.hidden(home: home) == [.grok])
+    #expect(board.without([.grok]).readings.map(\.agent) == [.codex] && board.without([.grok]).tightest() == nil)
+    // Something always stays in view.
+    try LimitBoard.hide(Set(Agent.allCases), home: home)
+    #expect(LimitBoard.hidden(home: home).isEmpty)
+}
+
 @Test func modelsShareAFamily() {
     #expect(Pricing.family("claude-opus-5-6") == "Opus" && Pricing.family("claude-haiku-5-5") == "Haiku")
     #expect(Pricing.family("grok-4.7") == "Grok" && Pricing.family("composer-2.5-fast") == "Grok" && Pricing.family("gpt-6-luna") == "OpenAI")

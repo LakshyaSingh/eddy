@@ -93,7 +93,7 @@ After that, Eddy keeps itself current: it looks for a new version once a day and
 
 **Where are my projects and models?** Under Breakdown, together with Rhythm, which shows when you work.
 
-**Is there a widget?** Yes. Right-click the desktop, choose Edit Widgets and search for Eddy.
+**Is there a widget?** Yes. Right-click the desktop, choose Edit Widgets and search for Eddy. You choose which agents it shows in Eddy, under Limits.
 
 **How do I remove it?** In Limits, turn off **Keep checking while Eddy is closed**. Quit Eddy and move it to the Trash. To delete what it saved as well, including your skills, delete `~/Library/Application Support/Eddy`. Skills you installed stay with your agents until you uninstall them in Skills.
 

@@ -1,10 +1,7 @@
-## Eddy 2.9
+## Eddy 2.10
 
-**The widget keeps up, even while Eddy is closed.** With "Keep checking while Eddy is closed" on, a small helper now follows along instead of checking only every 15 minutes.
+**Choose which agents you see.** Leave out the ones you don't use right now, and the widget and the menu bar panel get smaller.
 
-- It rests until you use an agent, then checks that agent within about a minute.
-- It checks right after a limit resets and when your Mac wakes up.
-- It is less likely to miss a limit you use up just before a reset, so the notification comes.
-- Use on other devices still shows within about 15 minutes.
-
-Open Eddy once after updating to switch to the new helper. You find the switch under Limits.
+- Pick them in Limits, under "Keep it on your desktop", or in the menu bar panel: open •••, then Customize.
+- With one or two agents, the widget has room for a second limit, such as the weekly one.
+- The Limits page and the notifications still cover every agent.

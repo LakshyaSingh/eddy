@@ -55,7 +55,7 @@ struct MenuNumber: View {
     var body: some View {
         switch shows {
         case .limit:
-            let top = meter.board.tightest()
+            let top = meter.shown.tightest()
             Image(nsImage: Bowl.image(top?.limit.used ?? 0))
             Text(top.map { LimitLook.percent($0.limit.used) } ?? "–")
                 .accessibilityLabel(top.map { "\($0.agent.name), \($0.limit.name) limit, \(LimitLook.percent($0.limit.used)) used" } ?? "No limits to show")
@@ -100,8 +100,15 @@ struct MenuPanel: View {
                 .padding(.leading, 14).padding(.bottom, 4)
             }
             if has(.spend) || has(.buttons) || has(.month) && (editing || app.pace.monthEnd > 0) { today }
-            let limits = meter.board.readings.flatMap { r in r.limits.map { (reading: r, limit: $0.at(now)) } }
+            let limits = meter.shown.readings.flatMap { r in r.limits.map { (reading: r, limit: $0.at(now)) } }
             if has(.limits), editing || !limits.isEmpty {
+                if editing {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Agents, here and in the widget").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.quiet)
+                        AgentChoice()
+                    }
+                    .group()
+                }
                 VStack(alignment: .leading, spacing: 13) {
                     if limits.isEmpty { nothing("Limits show up here once Codex or Grok Build reports them.") }
                     ForEach(Array(limits.enumerated()), id: \.offset) { _, l in row(l.reading, l.limit, now) }
