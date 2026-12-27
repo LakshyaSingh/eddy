@@ -22,6 +22,7 @@ struct UsageChart: View {
     var height: CGFloat = 280
 
     private static let prompts = "Your prompts and unlisted replies"
+    @State private var pointed = Pointed<Int>()
 
     var body: some View {
         let unit = Analytics.unit(for: interval)
@@ -30,11 +31,11 @@ struct UsageChart: View {
         VStack(alignment: .leading, spacing: 14) {
             // A new period, measure or style grows in. New usage in the same chart just appears.
             ZStack {
-                Plot(data: data, colors: split ? colors : [tint], split: split, unit: unit, money: metric == .cost)
+                Plot(data: data, colors: split ? colors : [tint], split: split, unit: unit, money: metric == .cost, pointed: pointed)
                     .id("\(interval.start.timeIntervalSince1970) \(metric) \(style) \(split) \(data.series)")
                     .transition(.opacity)
             }
-            .overlay { Readout(data: data, colors: split ? colors : [], unit: unit, metric: metric) { app.day = $0 } }
+            .overlay { Readout(data: data, colors: split ? colors : [], unit: unit, metric: metric, pointed: pointed) { app.day = $0 } }
             .frame(height: height)
             .overlay {
                 if data.top == 0 { Text("Nothing in this period").font(.system(size: 14)).foregroundStyle(Theme.quiet) }
@@ -150,6 +151,22 @@ struct ChartData: Equatable {
 
 private enum Frame { static let right: CGFloat = 48, foot: CGFloat = 24, head: CGFloat = 8 }
 
+/// Lets every bar but the one pointed at step back.
+private struct Spotlight: ViewModifier {
+    let pointed: Pointed<Int>, column: CGFloat
+    func body(content: Content) -> some View {
+        content.mask {
+            ZStack(alignment: .leading) {
+                Rectangle().opacity(pointed.at == nil ? 1 : 0.3)
+                    .animation(.easeOut(duration: 0.15), value: pointed.at == nil)
+                if let i = pointed.at { Rectangle().frame(width: max(1.5, column)).offset(x: CGFloat(i) * column).transition(.identity) }
+            }
+            // Bars rise a little past their height before they settle.
+            .padding(.top, -60)
+        }
+    }
+}
+
 /// Draws once. The columns then rise in groups, left to right, by stretching finished layers, so nothing is redrawn as they move.
 private struct Plot: View {
     let data: ChartData
@@ -157,6 +174,7 @@ private struct Plot: View {
     let split: Bool
     let unit: Calendar.Component
     let money: Bool
+    let pointed: Pointed<Int>
     @State private var grown = false
     @Environment(\.revealed) private var revealed
     @Environment(\.accessibilityReduceMotion) private var still
@@ -179,6 +197,7 @@ private struct Plot: View {
                                     .modifier(Rise(grown: grown, delay: Double(from) / Double(count) * 0.3))
                             }
                         }
+                        .modifier(Spotlight(pointed: pointed, column: column))
                     }
                 }
                 .frame(width: width, height: high)
@@ -288,10 +307,13 @@ private struct Readout: View {
     let colors: [Color]
     let unit: Calendar.Component
     let metric: Metric
+    let pointed: Pointed<Int>
     let open: (Date) -> Void
-    @State private var picked: Int?
-    @State private var slid: Int?
     @FocusState private var focused: Bool
+    private var picked: Int? {
+        get { pointed.at }
+        nonmutating set { pointed.at = newValue }
+    }
 
     var body: some View {
         GeometryReader { g in
@@ -313,12 +335,12 @@ private struct Readout: View {
                         .onChanged { v in
                             guard !data.dates.isEmpty else { return }
                             let hit = min(max(Int(v.location.x / column), 0), data.dates.count - 1)
-                            Touch.slide(from: slid ?? picked, to: hit, of: data.dates.count, peak: peak, part: part)
-                            slid = hit
+                            Touch.slide(from: pointed.slid ?? picked, to: hit, of: data.dates.count, peak: peak, part: part)
+                            pointed.slid = hit
                             if hit != picked { picked = hit }
                         }
                         .onEnded { v in
-                            slid = nil
+                            pointed.slid = nil
                             if !CGRect(origin: .zero, size: g.size).contains(v.location) { picked = nil }
                         })
                 if let picked, data.dates.indices.contains(picked) {
@@ -334,10 +356,6 @@ private struct Readout: View {
                             Circle().fill(Theme.accent).stroke(Theme.card, lineWidth: 3).frame(width: 12, height: 12)
                                 .offset(x: x - 6, y: Frame.head + high * (1 - (data.heights.isEmpty ? 0 : data.heights[picked][0])) - 6).allowsHitTesting(false)
                         }
-                    } else {
-                        RoundedRectangle(cornerRadius: min(6, column / 4)).fill(Theme.ink.opacity(0.08))
-                            .frame(width: max(3, column), height: g.size.height - Frame.head - Frame.foot)
-                            .offset(x: x - max(3, column) / 2, y: Frame.head).allowsHitTesting(false)
                     }
                     tooltip(picked).modifier(BesidePoint(x: x, width: g.size.width))
                 }
