@@ -1,3 +1,7 @@
-## Eddy 2.10.6
+## Eddy 2.10.7
 
-**A clearer, more colorful Skills page.** Each skill now has a soft color for what it is for: design, code, checks, pictures and video, or agent setup. Many more skills get an icon that fits them, and a small legend explains the colors.
+**See one kind of skill at a time.** The colored dots on the Skills page are now buttons. Press Design, Code or another kind to see only those skills.
+
+**Turn a repeated prompt into a skill.** Prompts without a skill now offer to make one, with the prompt already filled in. Long prompts show two lines, and a click shows all of it.
+
+**Fewer gray icons.** Writing has its own color, and Eddy is better at telling what a skill is for.

@@ -107,6 +107,9 @@ private struct RepeatCard: View {
     @Environment(Studio.self) private var studio
     let open: (Skill) -> Void
     @State private var all = false
+    @State private var reading: PromptGroup?
+    /// Opens once the prompt's own sheet is gone.
+    @State private var next: Skill?
 
     var body: some View {
         let groups = studio.habits.groups.filter { $0.count > 1 && $0.kind != .goAhead && !$0.text.lowercased().hasPrefix("yes") }.prefix(6)
@@ -125,11 +128,19 @@ private struct RepeatCard: View {
         }
         .card()
         .sheet(isPresented: $all) { AllPrompts() }
+        .sheet(item: $reading) { if let next { open(next) }; next = nil } content: { g in
+            PromptWindow(group: g, last: day(last(g)), skill: skill(for: g)) { next = $0; reading = nil }
+        }
     }
 
-    private func row(_ g: PromptGroup) -> some View {
+    private func skill(for g: PromptGroup) -> Skill? {
         let fits = studio.shelf.skills.filter { s in s.replaces.contains { Habits.alike($0, g.text) } }
-        let skill = fits.first { !$0.written.isEmpty } ?? fits.first
+        return fits.first { !$0.written.isEmpty } ?? fits.first
+    }
+    private func last(_ g: PromptGroup) -> Date { g.prompts.map(\.time).max() ?? g.last }
+
+    private func row(_ g: PromptGroup) -> some View {
+        let skill = skill(for: g)
         return HStack(spacing: 16) {
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(g.count.formatted()).font(.system(size: 30, weight: .bold)).tracking(-0.8).monospacedDigit().foregroundStyle(Theme.ink)
@@ -137,22 +148,19 @@ private struct RepeatCard: View {
             }
             .frame(width: 72, alignment: .leading)
             .accessibilityElement().accessibilityLabel("Typed \(g.count) times")
-            VStack(alignment: .leading, spacing: 3) {
-                Text(g.text.prefix(200).split(whereSeparator: \.isWhitespace).joined(separator: " ")).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                Text("Last typed \(day(g.prompts.map(\.time).max() ?? g.last))").font(.system(size: 12)).foregroundStyle(Theme.quiet)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "arrow.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.quiet).opacity(skill == nil ? 0 : 1).accessibilityHidden(true)
-            Group {
-                if let skill { SkillLink(skill: skill) { open(skill) } } else {
-                    HStack {
-                        Text("No skill yet").font(.system(size: 12)).foregroundStyle(Theme.quiet)
-                        Spacer()
-                        CopyButton(text: g.text, title: "Copy")
-                    }
-                    .padding(.horizontal, 8)
+            Button { reading = g } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(g.text.prefix(400).split(whereSeparator: \.isWhitespace).joined(separator: " ")).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
+                        .lineLimit(2).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text("Last typed \(day(last(g)))").font(.system(size: 12)).foregroundStyle(Theme.quiet)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
             }
+            .buttonStyle(PressStyle(scale: 0.99))
+            .help("Read the whole prompt")
+            Image(systemName: "arrow.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.quiet).accessibilityHidden(true)
+            SkillLink(skill: skill) { open(skill ?? .from(g.text)) }
             .frame(width: 230, height: 48, alignment: .leading)
         }
         .padding(.vertical, 11)
@@ -171,20 +179,60 @@ private struct RepeatCard: View {
     }
 }
 
-/// A skill in a list: what it is and whether your agents have it. Opens it.
+private extension Skill {
+    /// A start for a skill of your own: the prompt is there, the name and when to use it are yours to add.
+    static func from(_ prompt: String) -> Skill { Skill(name: "", title: "New skill", about: "", body: prompt, replaces: [prompt]) }
+}
+
+/// A repeated prompt in full, and what to do with it.
+private struct PromptWindow: View {
+    let group: PromptGroup, last: String, skill: Skill?
+    let open: (Skill) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("You typed this \(group.count.formatted()) times").font(.system(size: 24, weight: .bold)).tracking(-0.5).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text("Last typed \(last)").font(.system(size: 13)).foregroundStyle(Theme.quiet)
+            }
+            ScrollView {
+                Text(group.text).font(.system(size: 15)).lineSpacing(4).foregroundStyle(Theme.ink).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(18)
+            }
+            .frame(maxHeight: 320).fixedSize(horizontal: false, vertical: true)
+            .background(Theme.ink.opacity(0.05), in: .rect(cornerRadius: 16, style: .continuous))
+            HStack(spacing: 14) {
+                SkillLink(skill: skill) { open(skill ?? .from(group.text)) }.frame(width: 230).padding(.leading, -8)
+                Spacer()
+                CopyButton(text: group.text, title: "Copy")
+                Button("Done") { dismiss() }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(28)
+        .frame(width: 620)
+        .escapes()
+    }
+}
+
+/// A skill in a list: what it is and whether your agents have it. Opens it. Without one, it offers to make it.
 private struct SkillLink: View {
-    let skill: Skill
+    let skill: Skill?
     let open: () -> Void
     @State private var over = false
 
     var body: some View {
-        let on = !skill.written.isEmpty, ready = skill.problem == nil
         Button(action: open) {
             HStack(spacing: 11) {
-                SkillGlyph(look: skill.look, size: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(skill.title.isEmpty ? skill.name : skill.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                    Text(on ? "Installed" : ready ? "Ready to install" : "Not finished").font(.system(size: 12, weight: on || !ready ? .regular : .medium)).foregroundStyle(on || !ready ? Theme.quiet : Theme.accent)
+                if let skill {
+                    let on = !skill.written.isEmpty, ready = skill.problem == nil
+                    SkillGlyph(look: skill.look, size: 32)
+                    words(skill.title.isEmpty ? skill.name : skill.title, on ? "Installed" : ready ? "Ready to install" : "Not finished", lit: !on && ready)
+                } else {
+                    Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.quiet).frame(width: 32, height: 32)
+                        .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.quiet.opacity(0.6), style: StrokeStyle(lineWidth: 1.2, dash: [3.5, 3])) }
+                        .accessibilityHidden(true)
+                    words("Make a skill", "Starts from this prompt", lit: false)
                 }
                 Spacer(minLength: 0)
             }
@@ -194,7 +242,14 @@ private struct SkillLink: View {
         }
         .buttonStyle(PressStyle())
         .onHover { over = $0 }
-        .help("Read or install this skill")
+        .help(skill == nil ? "Turn this prompt into a skill" : "Read or install this skill")
+    }
+
+    private func words(_ title: String, _ detail: String, lit: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
+            Text(detail).font(.system(size: 12, weight: lit ? .medium : .regular)).foregroundStyle(lit ? Theme.accent : Theme.quiet).lineLimit(1)
+        }
     }
 }
 
@@ -275,48 +330,78 @@ struct EditorBox: View {
 private struct InstalledCard: View {
     @Environment(Studio.self) private var studio
     @State private var all = false
+    @State private var kind: SkillLook.Kind?
     @State private var open: InstalledSkill?
 
     var body: some View {
         let ranked = studio.installed.sorted { (count($0), $1.name) > (count($1), $0.name) }
-        let shown = Array(ranked.prefix(all ? 300 : 14)), kinds = SkillLook.Kind.allCases.filter { k in shown.contains { $0.look.kind == k } }
+        let sizes = Dictionary(grouping: ranked, by: \.look.kind).mapValues(\.count), kinds = SkillLook.Kind.allCases.filter { sizes[$0] != nil }
+        // The last skill of a kind can go while that kind is chosen.
+        let chosen = kind.flatMap { sizes[$0] == nil ? nil : $0 }
+        let fits = ranked.filter { chosen == nil || $0.look.kind == chosen }, shown = fits.prefix(all || chosen != nil ? 300 : 14)
         VStack(alignment: .leading, spacing: 20) {
             CardTitle("Already installed", "\(Format.plural(ranked.count, "skill")). Numbers show uses in Claude Code, the only one that records them.")
-            Flow(spacing: 18) {
-                ForEach(kinds, id: \.self) { k in
-                    HStack(spacing: 6) {
-                        Circle().fill(Theme.color(k)).frame(width: 8, height: 8)
-                        Text(k.name).font(.system(size: 12)).foregroundStyle(Theme.quiet)
-                    }
+            if kinds.count > 1 {
+                Flow(spacing: 8) {
+                    KindButton(kind: nil, count: ranked.count, on: chosen == nil) { kind = nil }
+                    ForEach(kinds, id: \.self) { k in KindButton(kind: k, count: sizes[k] ?? 0, on: chosen == k) { kind = chosen == k ? nil : k } }
                 }
             }
-            .accessibilityHidden(true)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 12)], spacing: 18) {
-                ForEach(shown) { s in
-                    let n = count(s)
-                    Button { open = s } label: {
-                        VStack(spacing: 8) {
-                            SkillGlyph(look: s.look, size: 56)
-                                .overlay(alignment: .topTrailing) {
-                                    if n > 0 {
-                                        Text(n.formatted()).font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(Theme.card)
-                                            .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20).background(Theme.ink, in: .capsule).offset(x: 7, y: -7)
+            VStack(alignment: .leading, spacing: 20) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 12)], spacing: 18) {
+                    ForEach(shown) { s in
+                        let n = count(s)
+                        Button { open = s } label: {
+                            VStack(spacing: 8) {
+                                SkillGlyph(look: s.look, size: 56)
+                                    .overlay(alignment: .topTrailing) {
+                                        if n > 0 {
+                                            Text(n.formatted()).font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(Theme.card)
+                                                .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20).background(Theme.ink, in: .capsule).offset(x: 7, y: -7)
+                                        }
                                     }
-                                }
-                            Text(s.name.replacingOccurrences(of: "-", with: " ")).font(.system(size: 11, weight: .medium)).foregroundStyle(n > 0 ? Theme.ink : Theme.quiet)
-                                .lineLimit(2).multilineTextAlignment(.center).frame(height: 28, alignment: .top)
+                                Text(s.name.replacingOccurrences(of: "-", with: " ")).font(.system(size: 11, weight: .medium)).foregroundStyle(n > 0 ? Theme.ink : Theme.quiet)
+                                    .lineLimit(2).multilineTextAlignment(.center).frame(height: 28, alignment: .top)
+                            }
+                            .contentShape(.rect)
                         }
-                        .contentShape(.rect)
+                        .buttonStyle(PressStyle())
+                        .accessibilityElement(children: .ignore).accessibilityLabel("\(s.name), \(s.look.kind.name), \(n == 0 ? "no recorded use" : Format.plural(n, "use"))").accessibilityAddTraits(.isButton)
                     }
-                    .buttonStyle(PressStyle())
-                    .accessibilityElement(children: .ignore).accessibilityLabel("\(s.name), \(s.look.kind.name), \(n == 0 ? "no recorded use" : Format.plural(n, "use"))").accessibilityAddTraits(.isButton)
                 }
+                if chosen == nil, ranked.count > 14 { Button(all ? "Show Fewer" : "Show All \(ranked.count)") { withAnimation(Motion.settle) { all.toggle() } }.buttonStyle(.glass) }
             }
-            if ranked.count > 14 { Button(all ? "Show Fewer" : "Show All \(ranked.count)") { withAnimation(Motion.settle) { all.toggle() } }.buttonStyle(.glass) }
+            // A kind with few skills does not make the page jump.
+            .frame(minHeight: ranked.count > 14 ? 250 : 0, alignment: .top)
         }
         .card()
         .sheet(item: $open) { InstalledWindow(skill: $0, uses: count($0)) }
     }
 
     private func count(_ s: InstalledSkill) -> Int { studio.uses[s.name]?.count ?? 0 }
+}
+
+/// Shows only one kind of skill, or all of them. Says what the colors mean on the way.
+private struct KindButton: View {
+    let kind: SkillLook.Kind?, count: Int, on: Bool
+    let action: () -> Void
+    @State private var over = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if let kind { Image(systemName: kind.symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.color(kind)).accessibilityHidden(true) }
+                Text(kind?.name ?? "All").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink)
+                Text(count.formatted()).font(.system(size: 12)).monospacedDigit().foregroundStyle(Theme.quiet)
+            }
+            .padding(.horizontal, 13).frame(height: 32)
+            .background(Theme.ink.opacity(on ? 0.15 : over ? 0.09 : 0.05), in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(PressStyle())
+        .onHover { over = $0 }
+        .animation(.smooth(duration: 0.15), value: on)
+        .accessibilityLabel("\(kind?.name ?? "All"), \(Format.plural(count, "skill"))")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
 }

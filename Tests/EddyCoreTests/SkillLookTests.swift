@@ -16,5 +16,9 @@ struct SkillLookTests {
         #expect(SkillLook(name: "impeccable", about: "Use when the user wants to design, redesign or audit a page. Also fixes bugs.").kind == .design)
         #expect(SkillLook(name: "origin", about: "Clones a repository. Then reviews it.").kind == .code)
         #expect(SkillLook(name: "banana").kind == .other)
+        // "Find" says how, not what for.
+        #expect(SkillLook(name: "find-a-claimed-speedup").kind == .checks)
+        #expect(SkillLook(name: "find-it", about: "Looks for unused files").kind == .checks)
+        #expect(SkillLook(name: "write-a-project-story").kind == .writing)
     }
 }

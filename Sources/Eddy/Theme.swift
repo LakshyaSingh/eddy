@@ -36,6 +36,7 @@ enum Theme {
         case .code: dynamic(0x257DE0, 0x7DBBFA)
         case .checks: dynamic(0x0B6B52, 0x1E9E8A)
         case .media: dynamic(0xC98500, 0xF0A63A)
+        case .writing: dynamic(0x00A3C4, 0x35B6D0)
         case .agents: dynamic(0x4A2AAE, 0x8568EE)
         case .other: quiet
         }

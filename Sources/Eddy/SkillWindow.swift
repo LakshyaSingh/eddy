@@ -12,7 +12,7 @@ struct SkillWindow: View {
 
     init(skill: Skill) {
         _skill = State(initialValue: skill)
-        _editing = State(initialValue: skill.body.isEmpty)
+        _editing = State(initialValue: skill.body.isEmpty || skill.name.isEmpty)
     }
 
     private var stored: Skill? { studio.shelf.skills.first { $0.id == skill.id } }
