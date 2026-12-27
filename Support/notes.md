@@ -1,3 +1,3 @@
-## Eddy 2.10.5
+## Eddy 2.10.6
 
-**Clearer charts.** When you point at a day, its bar keeps its color and the others turn lighter. The gray column behind it is gone.
+**A clearer, more colorful Skills page.** Each skill now has a soft color for what it is for: design, code, checks, pictures and video, or agent setup. Many more skills get an icon that fits them, and a small legend explains the colors.

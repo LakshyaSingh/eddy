@@ -21,7 +21,7 @@ struct SkillWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            WindowHead(symbol: skill.symbol, title: skill.title.isEmpty ? "Skill" : skill.title, name: skill.name) {
+            WindowHead(look: skill.look, title: skill.title.isEmpty ? "Skill" : skill.title, name: skill.name) {
                 if let stored, !editing { InstallButton(skill: stored) }
             }
             Theme.hairline.frame(height: 1)
@@ -145,7 +145,7 @@ struct InstalledWindow: View {
     @State private var text = ""
     var body: some View {
         VStack(spacing: 0) {
-            WindowHead(symbol: symbol(for: skill.name, or: "wand.and.sparkles"), title: skill.name.split(separator: "-").joined(separator: " ").capitalized, name: skill.name) {
+            WindowHead(look: skill.look, title: skill.name.split(separator: "-").joined(separator: " ").capitalized, name: skill.name) {
                 HStack(spacing: 14) {
                     ForEach(skill.agents) { a in HStack(spacing: 6) { AgentMark(agent: a, size: 15); Text(a.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.ink) } }
                 }
@@ -169,11 +169,11 @@ struct InstalledWindow: View {
 }
 
 private struct WindowHead<Accessory: View>: View {
-    let symbol: String, title: String, name: String
+    let look: SkillLook, title: String, name: String
     @ViewBuilder var accessory: Accessory
     var body: some View {
         HStack(spacing: 16) {
-            Glyph(name: symbol, size: 50)
+            SkillGlyph(look: look, size: 50)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 24, weight: .bold)).tracking(-0.5).foregroundStyle(Theme.ink).lineLimit(1).accessibilityAddTraits(.isHeader)
                 if !name.isEmpty { Text("/\(name)").font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.quiet).textSelection(.enabled) }

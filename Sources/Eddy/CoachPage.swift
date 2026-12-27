@@ -95,7 +95,7 @@ private struct AskFirstCard: View {
             let mine = studio.askFirst, new = mine != nil && mine?.lessons != fresh.lessons
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 20) {
-                    Glyph(name: fresh.symbol, size: 56)
+                    SkillGlyph(look: fresh.look, size: 56)
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Let your agents ask").font(.system(size: 19, weight: .semibold)).tracking(-0.3).foregroundStyle(Theme.ink)
                         Text(new ? "There are new lessons to learn from." : mine == nil ? "A skill that asks for what is missing before the work starts." : "It asks for what is missing before the work starts.")

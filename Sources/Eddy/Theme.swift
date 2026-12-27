@@ -29,6 +29,17 @@ enum Theme {
         "Gemini": [dynamic(0x4285F4, 0x4285F4), dynamic(0x2C69D2, 0x6EA3FB), dynamic(0x6EA3FB, 0x2F6BD3)],
         "Grok": [dynamic(0x6E829B, 0x8CA0BB), dynamic(0x8CA0BB, 0x6E829B), dynamic(0x586A83, 0xA5B9D4), dynamic(0xA5B9D4, 0x586A83)],
     ]
+    /// What a skill is for. Also apart for colorblind eyes, which is why some are darker than others.
+    static func color(_ kind: SkillLook.Kind) -> Color {
+        switch kind {
+        case .design: dynamic(0xE25C93, 0xE8608F)
+        case .code: dynamic(0x257DE0, 0x7DBBFA)
+        case .checks: dynamic(0x0B6B52, 0x1E9E8A)
+        case .media: dynamic(0xC98500, 0xF0A63A)
+        case .agents: dynamic(0x4A2AAE, 0x8568EE)
+        case .other: quiet
+        }
+    }
     /// One hue, for parts of a whole that are not models.
     static let blues = [accent, dynamic(0x9CC5F5, 0xA9CFF9), dynamic(0x0F4A96, 0x1F5FAE)]
     static let ink = dynamic(0x1D1D1F, 0xF5F5F7)

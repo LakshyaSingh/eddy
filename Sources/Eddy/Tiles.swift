@@ -26,7 +26,7 @@ func symbol(for title: String, _ detail: String = "", or fallback: String) -> St
 }
 
 extension Skill {
-    var symbol: String { lessons != nil ? "questionmark.bubble.fill" : Eddy.symbol(for: title, name, or: "wand.and.sparkles") }
+    var look: SkillLook { lessons != nil ? SkillLook(kind: .agents, symbol: "questionmark.bubble.fill") : SkillLook(name: title + " " + name, about: about) }
 }
 
 /// The one button a page is about. It stays blue when the window is not in front, so it never looks switched off.
@@ -63,6 +63,20 @@ struct Glyph: View {
             .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(Theme.quiet))
             .frame(width: size, height: size)
             .background(on ? AnyShapeStyle(Theme.accent.gradient) : AnyShapeStyle(Theme.ink.opacity(0.07)), in: .rect(cornerRadius: size * 0.27, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A skill's picture in the soft color of its kind.
+struct SkillGlyph: View {
+    let look: SkillLook
+    var size: CGFloat = 44
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let color = Theme.color(look.kind)
+        Image(systemName: look.symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(color)
+            .frame(width: size, height: size)
+            .background(color.opacity(scheme == .dark ? 0.2 : 0.12), in: .rect(cornerRadius: size * 0.27, style: .continuous))
             .accessibilityHidden(true)
     }
 }

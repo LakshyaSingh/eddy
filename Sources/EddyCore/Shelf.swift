@@ -134,6 +134,7 @@ public struct InstalledSkill: Identifiable, Hashable, Sendable {
     /// The agents that load it.
     public let agents: [Agent]
     public let folder: URL
+    public let look: SkillLook
     public var id: String { name }
 
     /// Where agents look for skills that work in every project. Codex and Grok Build share one folder, and Grok Build reads
@@ -152,7 +153,7 @@ public struct InstalledSkill: Identifiable, Hashable, Sendable {
                 found[name, default: (description(in: text), folder, [])].agents.formUnion(root.agents)
             }
         }
-        return found.map { name, s in InstalledSkill(name: name, about: s.about, agents: Agent.allCases.filter(s.agents.contains), folder: s.folder) }.sorted { $0.name < $1.name }
+        return found.map { name, s in InstalledSkill(name: name, about: s.about, agents: Agent.allCases.filter(s.agents.contains), folder: s.folder, look: SkillLook(name: name, about: s.about)) }.sorted { $0.name < $1.name }
     }
 
     static func description(in text: String) -> String {

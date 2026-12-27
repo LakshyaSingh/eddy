@@ -69,7 +69,7 @@ private struct SkillCard: View {
         let times = studio.reach[skill.id] ?? 0
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 13) {
-                Glyph(name: skill.symbol, size: 44)
+                SkillGlyph(look: skill.look)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(skill.title.isEmpty ? skill.name : skill.title).font(.system(size: 16, weight: .semibold)).tracking(-0.2).foregroundStyle(Theme.ink).lineLimit(1)
                     Text(times > 1 ? "You typed this \(times.formatted()) times" : skill.isRough ? "A short idea, not a full skill yet" : skill.lessons != nil ? "From your lessons" : skill.edited == true ? "Yours" : "From your habits").font(.system(size: 12)).foregroundStyle(Theme.quiet)
@@ -181,7 +181,7 @@ private struct SkillLink: View {
         let on = !skill.written.isEmpty, ready = skill.problem == nil
         Button(action: open) {
             HStack(spacing: 11) {
-                Glyph(name: skill.symbol, size: 32)
+                SkillGlyph(look: skill.look, size: 32)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(skill.title.isEmpty ? skill.name : skill.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.ink).lineLimit(1)
                     Text(on ? "Installed" : ready ? "Ready to install" : "Not finished").font(.system(size: 12, weight: on || !ready ? .regular : .medium)).foregroundStyle(on || !ready ? Theme.quiet : Theme.accent)
@@ -271,7 +271,7 @@ struct EditorBox: View {
     }
 }
 
-/// Every personal skill on this Mac, laid out like apps. The ones that are used are lit.
+/// Every personal skill on this Mac, laid out like apps, the most used first. The color says what a skill is for.
 private struct InstalledCard: View {
     @Environment(Studio.self) private var studio
     @State private var all = false
@@ -279,14 +279,24 @@ private struct InstalledCard: View {
 
     var body: some View {
         let ranked = studio.installed.sorted { (count($0), $1.name) > (count($1), $0.name) }
+        let shown = Array(ranked.prefix(all ? 300 : 14)), kinds = SkillLook.Kind.allCases.filter { k in shown.contains { $0.look.kind == k } }
         VStack(alignment: .leading, spacing: 20) {
             CardTitle("Already installed", "\(Format.plural(ranked.count, "skill")). Numbers show uses in Claude Code, the only one that records them.")
+            Flow(spacing: 18) {
+                ForEach(kinds, id: \.self) { k in
+                    HStack(spacing: 6) {
+                        Circle().fill(Theme.color(k)).frame(width: 8, height: 8)
+                        Text(k.name).font(.system(size: 12)).foregroundStyle(Theme.quiet)
+                    }
+                }
+            }
+            .accessibilityHidden(true)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 12)], spacing: 18) {
-                ForEach(ranked.prefix(all ? 300 : 14)) { s in
+                ForEach(shown) { s in
                     let n = count(s)
                     Button { open = s } label: {
                         VStack(spacing: 8) {
-                            Glyph(name: symbol(for: s.name, or: "wand.and.sparkles"), size: 56, on: n > 0)
+                            SkillGlyph(look: s.look, size: 56)
                                 .overlay(alignment: .topTrailing) {
                                     if n > 0 {
                                         Text(n.formatted()).font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundStyle(Theme.card)
@@ -299,7 +309,7 @@ private struct InstalledCard: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(PressStyle())
-                    .accessibilityElement(children: .ignore).accessibilityLabel("\(s.name), \(n == 0 ? "no recorded use" : Format.plural(n, "use"))").accessibilityAddTraits(.isButton)
+                    .accessibilityElement(children: .ignore).accessibilityLabel("\(s.name), \(s.look.kind.name), \(n == 0 ? "no recorded use" : Format.plural(n, "use"))").accessibilityAddTraits(.isButton)
                 }
             }
             if ranked.count > 14 { Button(all ? "Show Fewer" : "Show All \(ranked.count)") { withAnimation(Motion.settle) { all.toggle() } }.buttonStyle(.glass) }
