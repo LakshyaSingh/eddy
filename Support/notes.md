@@ -1,7 +1,5 @@
-## Eddy 2.10
+## Eddy 2.10.1
 
-**Choose which agents you see.** Leave out the ones you don't use right now, and the widget and the menu bar panel get smaller.
+**The widget keeps up after an update.** macOS kept an old copy of the widget running after Eddy was updated, so it stood still and could show "Sign in" for an agent you had already connected. Eddy now replaces it by itself. Just open Eddy once.
 
-- Pick them in Limits, under "Keep it on your desktop", or in the menu bar panel: open •••, then Customize.
-- With one or two agents, the widget has room for a second limit, such as the weekly one.
-- The Limits page and the notifications still cover every agent.
+**Choosing agents is for the menu bar only.** The big widget shows all three again, and there is a small widget for each. To leave an agent's limits out of the menu bar panel, open •••, then Customize.

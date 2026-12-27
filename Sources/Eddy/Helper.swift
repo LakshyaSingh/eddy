@@ -18,6 +18,7 @@ final class Helper {
     }
 
     private func start() {
+        OldWidget.replace()
         // Asking an agent can write to its logs, so only the folders with conversations are watched, or it would wake itself.
         let folders: [Agent: [String]] = [.claude: [".claude/projects", ".config/claude/projects"], .codex: [".codex/sessions"], .grok: [".grok/sessions", ".grok/agent-host/sessions"]]
         watchers = folders.map { agent, paths in

@@ -104,7 +104,7 @@ struct MenuPanel: View {
             if has(.limits), editing || !limits.isEmpty {
                 if editing {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Agents, here and in the widget").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.quiet)
+                        Text("Limits to show").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.quiet)
                         AgentChoice()
                     }
                     .group()
@@ -317,6 +317,29 @@ struct MenuPanel: View {
         shows = .off
         // Without the number or a window, nothing of Eddy is left to see.
         if !NSApp.windows.contains(where: { $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized) }) { NSApp.terminate(nil) }
+    }
+}
+
+/// Whose limits the menu bar shows. At least one agent stays.
+private struct AgentChoice: View {
+    @Environment(Meter.self) private var meter
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(Agent.allCases) { a in
+                let on = !meter.hidden.contains(a), last = on && meter.hidden.count == Agent.allCases.count - 1
+                Button { meter.show(a, !on) } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 13)).foregroundStyle(on ? Theme.accent : Theme.quiet).contentTransition(.symbolEffect(.replace))
+                        Text(a.name).font(.system(size: 12, weight: .medium)).foregroundStyle(on ? Theme.ink : Theme.quiet).lineLimit(1).fixedSize()
+                    }
+                    .padding(.leading, 6).padding(.trailing, 8).frame(height: 30)
+                    .background(Theme.ink.opacity(0.06), in: .capsule).contentShape(.capsule)
+                }
+                .buttonStyle(PressStyle()).disabled(last)
+                .help(last ? "One agent always stays." : on ? "Leave \(a.name) out" : "Show \(a.name)")
+                .accessibilityLabel(a.name).accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
+            }
+        }
     }
 }
 

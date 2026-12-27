@@ -52,10 +52,9 @@ public struct LimitRing: View {
 
 /// One agent: how much is used, and when it starts over.
 public struct AgentLimit: View {
-    let agent: Agent, reading: LimitReading?, now: Date, large: Bool, even: Bool
-    /// - Parameter even: keeps the line of a second limit free, so rings side by side are the same size.
-    public init(agent: Agent, board: LimitBoard, now: Date, large: Bool = false, even: Bool = false) {
-        self.agent = agent; reading = board.readings.first { $0.agent == agent }; self.now = now; self.large = large; self.even = even
+    let agent: Agent, reading: LimitReading?, now: Date, large: Bool
+    public init(agent: Agent, board: LimitBoard, now: Date, large: Bool = false) {
+        self.agent = agent; reading = board.readings.first { $0.agent == agent }; self.now = now; self.large = large
     }
 
     public var body: some View {
@@ -77,7 +76,6 @@ public struct AgentLimit: View {
                     }
                     .font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.8)
                     if large, limits.count > 1 { Text("\(limits[1].name) \(LimitLook.percent(limits[1].used))").font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
-                    else if even { Text(" ").font(.system(size: 11)) }
                 } else {
                     Text(LimitLook.problem(reading)).font(.system(size: 11)).foregroundStyle(.secondary)
                     Text(" ").font(.system(size: 11))
@@ -98,13 +96,11 @@ public struct AgentLimit: View {
     }
 }
 
-/// The agents you chose, side by side.
+/// All three side by side.
 public struct AllLimits: View {
-    let board: LimitBoard, agents: [Agent], now: Date
-    public init(board: LimitBoard, hidden: Set<Agent> = [], now: Date) { self.board = board; agents = Agent.allCases.filter { !hidden.contains($0) }; self.now = now }
+    let board: LimitBoard, now: Date
+    public init(board: LimitBoard, now: Date) { self.board = board; self.now = now }
     public var body: some View {
-        // Fewer than three leave room for a second limit each.
-        let large = agents.count < 3, even = large && board.readings.contains { agents.contains($0.agent) && $0.limits.count > 1 }
-        HStack(spacing: 10) { ForEach(agents) { AgentLimit(agent: $0, board: board, now: now, large: large, even: even) } }
+        HStack(spacing: 10) { ForEach(Agent.allCases) { AgentLimit(agent: $0, board: board, now: now) } }
     }
 }

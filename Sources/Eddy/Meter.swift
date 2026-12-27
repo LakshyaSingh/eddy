@@ -13,20 +13,20 @@ final class Meter {
     private(set) var problem: String?
     @ObservationIgnored private var listener: DispatchSourceFileSystemObject?
 
-    /// Left out of the widget and the menu bar. The Limits page and the notifications still cover every agent.
-    private(set) var hidden = LimitBoard.hidden()
+    /// Agents left out of the menu bar. The widget, the Limits page and the notifications still cover every agent.
+    private(set) var hidden = Set((UserDefaults.standard.stringArray(forKey: "menuHiddenAgents") ?? []).compactMap(Agent.init(rawValue:)))
     var shown: LimitBoard { board.without(hidden) }
 
     func show(_ agent: Agent, _ on: Bool) {
         var new = hidden
         if on { new.remove(agent) } else { new.insert(agent) }
-        guard new != hidden, new.count < Agent.allCases.count else { return }
-        do { try LimitBoard.hide(new) } catch { problem = "Your choice could not be saved."; return }
+        guard new.count < Agent.allCases.count else { return }
         withAnimation(Motion.settle) { hidden = new }
-        WidgetCenter.shared.reloadAllTimelines()
+        UserDefaults.standard.set(new.map(\.rawValue).sorted(), forKey: "menuHiddenAgents")
     }
 
     func run() async {
+        OldWidget.replace()
         // Eddy may have moved since the check was turned on.
         if watches, !Watch.isCurrent { setWatches(true) }
         listen()
@@ -105,6 +105,30 @@ final class Meter {
             if !watches { setWatches(true) }
             await Alerts.schedule(board)
         }
+    }
+}
+
+/// After an update macOS keeps the widget's old process running, and then refuses everything it draws because its version is not
+/// the installed one. The widget would stand still until the next restart of the Mac, so Eddy ends that process.
+enum OldWidget {
+    static func replace() {
+        guard let program = Bundle.main.builtInPlugInsURL?.appending(path: "EddyWidget.appex/Contents/MacOS/EddyWidget").path else { return }
+        var file = stat()
+        guard stat(program, &file) == 0 else { return }
+        // When this copy was put in place, not when it was built.
+        let placed = UInt64(file.st_ctimespec.tv_sec)
+        var ids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 64)
+        let count = Int(proc_listallpids(&ids, Int32(ids.count * MemoryLayout<pid_t>.size)))
+        var ended = false
+        for id in ids.prefix(max(0, count)) where id > 0 {
+            var info = proc_bsdinfo(), path = [CChar](repeating: 0, count: 4096)
+            let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+            guard proc_pidinfo(id, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_uid == getuid(), info.pbi_start_tvsec < placed,
+                  proc_pidpath(id, &path, UInt32(path.count)) > 0, String(cString: path) == program else { continue }
+            if kill(id, SIGTERM) == 0 { ended = true }
+        }
+        // A moment later, so macOS starts the new one and does not ask the old one while it ends.
+        if ended { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { WidgetCenter.shared.reloadAllTimelines() } }
     }
 }
 

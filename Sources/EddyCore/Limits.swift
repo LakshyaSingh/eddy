@@ -75,19 +75,6 @@ public struct LimitBoard: Codable, Hashable, Sendable {
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
     }
 
-    /// Agents you left out of the widget and the menu bar. In a file of its own, so a check that saves the limits cannot undo it.
-    private static func hiddenFile(_ home: String) -> URL { file(home: home).deletingLastPathComponent().appending(path: "hidden-agents.json") }
-    public static func hidden(home: String = NSHomeDirectory()) -> Set<Agent> {
-        let names = (try? JSONDecoder().decode([String].self, from: Data(contentsOf: hiddenFile(home)))) ?? []
-        let all = Set(names.compactMap(Agent.init(rawValue:)))
-        // With nothing left to show, the choice makes no sense.
-        return all.count < Agent.allCases.count ? all : []
-    }
-    public static func hide(_ agents: Set<Agent>, home: String = NSHomeDirectory()) throws {
-        let url = hiddenFile(home)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(agents.map(\.rawValue).sorted()).write(to: url, options: .atomic)
-    }
     public func without(_ agents: Set<Agent>) -> LimitBoard { LimitBoard(readings: readings.filter { !agents.contains($0.agent) }) }
 
     /// Whether a widget would look the same. Agents give reset times that differ by moments, and when they said so is not shown.
