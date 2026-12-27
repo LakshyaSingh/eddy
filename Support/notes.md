@@ -1,5 +1,5 @@
-## Eddy 2.10.1
+## Eddy 2.10.2
 
-**The widget keeps up after an update.** macOS kept an old copy of the widget running after Eddy was updated, so it stood still and could show "Sign in" for an agent you had already connected. Eddy now replaces it by itself. Just open Eddy once.
+**A tidier Limits page.** Every line in a card now starts at the same edge, with the symbol after the words. When a limit won't last, the headline says which one and when it runs out.
 
-**Choosing agents is for the menu bar only.** The big widget shows all three again, and there is a small widget for each. To leave an agent's limits out of the menu bar panel, open •••, then Customize.
+**Updating from 2.10 or earlier?** Open Eddy once after the update. It then replaces a widget that had stopped updating.

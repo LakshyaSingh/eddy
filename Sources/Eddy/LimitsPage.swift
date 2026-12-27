@@ -26,16 +26,19 @@ struct LimitsPage: View {
 
     private func lead(_ top: (agent: Agent, limit: Limit)?) -> String {
         guard let top else { return "No limits to show yet." }
-        if fallsShort(top) { return "\(top.agent.name) won’t last." }
+        if end(top) != nil { return "\(top.agent.name) won’t last." }
         return top.limit.used >= 0.9 ? "\(top.agent.name) is almost out." : top.limit.used >= 0.6 ? "\(top.agent.name) is filling up." : "Plenty of room."
     }
     /// Nearly used up is only bad news when the reset is far off.
-    private func fallsShort(_ top: (agent: Agent, limit: Limit)) -> Bool {
-        guard let r = meter.board.readings.first(where: { $0.agent == top.agent }), case .runsOut = Forecast(top.limit, asOf: r.asOf)?.outcome else { return false }
-        return true
+    private func end(_ top: (agent: Agent, limit: Limit)) -> Date? {
+        guard let r = meter.board.readings.first(where: { $0.agent == top.agent }), case .runsOut(let date) = Forecast(top.limit, asOf: r.asOf)?.outcome else { return nil }
+        return date
     }
     private func rest(_ top: (agent: Agent, limit: Limit)?, _ now: Date) -> String {
         guard let top else { return "Sign in to an agent to see them." }
+        if let end = end(top) {
+            return "At this pace, its \(top.limit.name.prefix(1).lowercased() + top.limit.name.dropFirst()) limit runs out \(now.distance(to: end) < 600 ? "any minute" : "in \(LimitLook.left(until: end, from: now))")."
+        }
         if top.limit.used >= 0.6, let reset = top.limit.resets { return "\(Format.percent(top.limit.used)) used. Resets in \(LimitLook.left(until: reset, from: now))." }
         return "The most used is \(top.agent.name), at \(Format.percent(top.limit.used))."
     }
@@ -127,7 +130,8 @@ private struct Outlook: View {
     var body: some View {
         let (symbol, title, detail) = words
         VStack(alignment: .leading, spacing: 3) {
-            Label(title, systemImage: symbol).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink)
+            // The symbol comes last, so every line of the card starts at the same edge.
+            Text("\(title)\u{a0}\u{a0}\(Image(systemName: symbol))").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.ink).accessibilityLabel(title)
             if !detail.isEmpty { Text(detail).font(.system(size: 13)).foregroundStyle(Theme.quiet) }
         }
         .fixedSize(horizontal: false, vertical: true)
