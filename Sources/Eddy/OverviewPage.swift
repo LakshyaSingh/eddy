@@ -117,29 +117,40 @@ private struct PaceView: View {
 /// Holds the chart's own choices, so changing one redraws this card and nothing else.
 private struct UsageCard: View {
     @Environment(AppModel.self) private var app
-    @AppStorage("metric") private var metric = Metric.cost
     @AppStorage("chartStyle") private var style = ChartStyle.bars
+    @State private var pointed = Pointed<Int>()
 
     var body: some View {
         let s = app.snapshot
         VStack(alignment: .leading, spacing: 20) {
-            MetricTiles(metric: $metric)
-            UsageChart(entries: s.entries, previous: s.previousEntries, interval: s.interval, metric: metric,
-                       style: style == .running ? .running : .bars, average: true, height: 280)
+            FourNumbers(columns: columns, average: average, pointed: pointed)
+            UsageChart(entries: s.entries, previous: s.previousEntries, interval: s.interval, metric: .cost,
+                       style: style == .running ? .running : .bars, average: true, height: 280, shared: pointed)
             HStack {
-                ChartKey(metric: metric, style: style)
+                ChartKey(style: style)
                 Spacer()
                 Segments("Chart", selection: $style, options: [(.bars, "Over time"), (.running, "Running total")])
             }
         }
         .card(padding: 20)
     }
+
+    /// Everything in each column of the chart, or up to it for a running total.
+    private var columns: [Totals] {
+        let s = app.snapshot
+        return Analytics.columns(s.entries, of: s.interval, unit: Analytics.unit(for: s.interval), running: style == .running)
+    }
+
+    /// The days to spread a total over, where the chart has a line for the daily average.
+    private var average: Int? {
+        let s = app.snapshot, days = Analytics.steps(of: s.interval, unit: .day).count
+        return style != .running && days >= 7 && Analytics.unit(for: s.interval) == .day ? days : nil
+    }
 }
 
 /// Says what each line in the chart is, with the dates it covers.
 private struct ChartKey: View {
     @Environment(AppModel.self) private var app
-    let metric: Metric
     let style: ChartStyle
 
     var body: some View {
@@ -153,7 +164,7 @@ private struct ChartKey: View {
                     Text(s.previous == nil ? "Your history doesn’t go back far enough to compare." : "No usage in the \(app.previousPhrase).")
                 }
             } else if Analytics.unit(for: s.interval) == .day {
-                if days >= 7 { item(true, "Daily average, \(metric.format(metric.value(s.totals) / Double(days)))", nil) }
+                if days >= 7 { item(true, "Daily average, \(Format.money(s.totals.cost / Double(days)))", nil) }
                 Text("Click a day to open it.")
             } else {
                 Text("Point at a column for its models.")
@@ -172,31 +183,36 @@ private struct ChartKey: View {
     }
 }
 
-private struct MetricTiles: View {
+/// The period in four numbers. While the pointer is on a column of the chart, they are about that column.
+private struct FourNumbers: View {
     @Environment(AppModel.self) private var app
-    @Binding var metric: Metric
+    let columns: [Totals]
+    let average: Int?
+    let pointed: Pointed<Int>
 
     var body: some View {
-        let s = app.snapshot
-        HStack(spacing: 8) {
+        let whole = app.snapshot.totals, one = pointed.at.flatMap { columns.indices.contains($0) ? columns[$0] : nil }
+        HStack(spacing: 16) {
             ForEach(Metric.allCases) { m in
-                let on = metric == m
-                Button { metric = m } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(m.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(on ? Theme.accent : Theme.quiet)
-                        Ticker(m.value(s.totals), m).font(.system(size: 28, weight: .bold)).tracking(-0.8).foregroundStyle(Theme.ink).lineLimit(1)
-                        Roomy(change(m) ?? (" ", "")).font(.system(size: 12)).foregroundStyle(Theme.quiet)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14).padding(.vertical, 12)
-                    .background(on ? Theme.ink.opacity(0.06) : .clear, in: .rect(cornerRadius: 14, style: .continuous))
-                    .contentShape(.rect)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(m.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.quiet)
+                    Ticker(m.value(one ?? whole), m).font(.system(size: 28, weight: .bold)).tracking(-0.8).foregroundStyle(Theme.ink).lineLimit(1)
+                    Roomy(one.map { note(m, $0, whole) } ?? change(m) ?? (" ", "")).font(.system(size: 12)).foregroundStyle(Theme.quiet)
                 }
-                .buttonStyle(PressStyle(scale: 0.98))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
                 .help(m.help)
-                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityElement(children: .combine)
             }
         }
+        .padding(.vertical, 4)
+    }
+
+    /// What to hold a column's number against.
+    private func note(_ m: Metric, _ one: Totals, _ whole: Totals) -> (String, String) {
+        if let average { return ("Average \(m.format(m.value(whole) / Double(average)))", "a day") }
+        let all = m.value(whole)
+        return all > 0 ? (Format.percent(m.value(one) / all), "of the total") : (" ", "")
     }
 
     private func change(_ metric: Metric) -> (String, String)? {

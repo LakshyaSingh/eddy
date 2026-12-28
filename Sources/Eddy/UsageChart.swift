@@ -22,7 +22,10 @@ struct UsageChart: View {
     var height: CGFloat = 280
 
     private static let prompts = "Your prompts and unlisted replies"
-    @State private var pointed = Pointed<Int>()
+    /// Set by whoever shows more about the column under the pointer.
+    var shared: Pointed<Int>?
+    @State private var own = Pointed<Int>()
+    private var pointed: Pointed<Int> { shared ?? own }
 
     var body: some View {
         let unit = Analytics.unit(for: interval)

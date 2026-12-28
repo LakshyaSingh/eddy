@@ -168,3 +168,17 @@ import Testing
     #expect(Pricing.maker("gemini-4-neon") == .google && Pricing.maker("grok-4.7-fast") == .xAI && Pricing.maker("composer-2.5-fast") == .cursor)
     #expect(Pricing.maker("llama-5") == .other && Pricing.maker("") == .other)
 }
+
+@Test func columnsAddUpToThePeriod() {
+    let calendar = Calendar.current, start = calendar.date(from: DateComponents(year: 2026, month: 3, day: 2))!
+    func entry(_ day: Int, _ cost: Double) -> Entry {
+        let time = calendar.date(byAdding: .day, value: day, to: start)!.addingTimeInterval(3600 * 9)
+        return Entry(time: time, agent: .claude, session: "s", project: "p", model: "m", tokens: Tokens(output: 10), cost: cost, uncachedCost: cost, turns: 1, messages: 2, isSubagent: false)
+    }
+    let week = DateInterval(start: start, end: calendar.date(byAdding: .day, value: 4, to: start)!)
+    let entries = [entry(0, 1), entry(0, 2), entry(2, 4)]
+    let each = Analytics.columns(entries, of: week, unit: .day), total = Analytics.columns(entries, of: week, unit: .day, running: true)
+    // A day without use still has its column.
+    #expect(each.map(\.cost) == [3, 0, 4, 0] && each.map(\.turns) == [2, 0, 1, 0])
+    #expect(total.map(\.cost) == [3, 3, 7, 7] && total.last?.messages == 6 && total.last?.tokens.total == 30 && total.last?.requests == 3)
+}

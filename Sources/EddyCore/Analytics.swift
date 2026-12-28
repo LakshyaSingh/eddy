@@ -18,6 +18,14 @@ public struct Totals: Sendable {
         messages += e.messages
         if !e.model.isEmpty { requests += 1 }
     }
+    public mutating func add(_ t: Totals) {
+        tokens += t.tokens
+        cost += t.cost
+        uncachedCost += t.uncachedCost
+        turns += t.turns
+        messages += t.messages
+        requests += t.requests
+    }
 }
 
 public enum Metric: String, CaseIterable, Identifiable, Sendable {
@@ -174,6 +182,18 @@ public enum Analytics {
         }
         return out.flatMap { date, keys in keys.map { Slice(bucket: date, key: $0.key, totals: $0.value) } }
             .sorted { ($0.bucket, $0.key) < ($1.bucket, $1.key) }
+    }
+
+    /// Everything in each step of a period, or everything up to and including it when `running`.
+    public static func columns(_ entries: some Sequence<Entry>, of interval: DateInterval, unit: Calendar.Component, running: Bool = false,
+                               calendar: Calendar = .current) -> [Totals] {
+        let found = Dictionary(uniqueKeysWithValues: buckets(entries, unit: unit, calendar: calendar) { _ in "" }.map { ($0.bucket, $0.totals) })
+        var sum = Totals()
+        return steps(of: interval, unit: unit, calendar: calendar).map {
+            let one = found[$0] ?? Totals()
+            sum.add(one)
+            return running ? sum : one
+        }
     }
 
     /// [weekday 0–6, Sunday first][hour 0–23]

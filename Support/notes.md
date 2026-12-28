@@ -1,5 +1,3 @@
-## Eddy 2.10.9
+## Eddy 2.10.10
 
-**A shorter menu bar panel.** Each limit now says when it runs out and when it resets on one line, instead of a sentence that wrapped onto a second one.
-
-**Even bars.** A limit that is used up no longer has a thinner bar than the others.
+**One graph, four numbers.** Inference, tokens, turns and messages rise and fall together, so the Overview now has one graph, of what it cost. Point at a day and all four numbers are about that day.
