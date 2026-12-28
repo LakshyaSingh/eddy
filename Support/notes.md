@@ -1,7 +1,5 @@
-## Eddy 2.10.7
+## Eddy 2.10.8
 
-**See one kind of skill at a time.** The colored dots on the Skills page are now buttons. Press Design, Code or another kind to see only those skills.
+**Pick the exact model.** On the Skills page you can now choose a version, such as Opus 5.6 or Opus 5.5, for the AI that builds your skills.
 
-**Turn a repeated prompt into a skill.** Prompts without a skill now offer to make one, with the prompt already filled in. Long prompts show two lines, and a click shows all of it.
-
-**Fewer gray icons.** Writing has its own color, and Eddy is better at telling what a skill is for.
+**Pick how hard it thinks.** Effort sits next to the model. Each model shows the levels it really has, in its maker's own words.

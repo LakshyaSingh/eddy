@@ -63,7 +63,7 @@ struct AnalyzeBar: View {
                     Text("An AI reads what you keep typing and builds skills that do it better.").font(.system(size: 15)).foregroundStyle(Theme.quiet)
                 }
                 HStack(spacing: 10) { ForEach(Assistant.allCases) { choice($0) } }
-                if ready, s.models.count > 1 { ModelMenu() }
+                if ready, s.models.count > 1 { HStack(spacing: 8) { ModelMenu(); if !studio.levels.isEmpty { EffortMenu() } } }
                 if studio.checking && !ready { ProgressView().controlSize(.small).frame(height: 36) } else if ready {
                     LiveButton("Analyze", "sparkles", .twinkle, size: 15) { studio.start(app) }.buttonStyle(MainButton()).disabled(studio.shelfProblem != nil)
                 } else { SetUp() }
@@ -117,12 +117,13 @@ struct AnalyzeBar: View {
     }
 }
 
-/// Which AI, and which of its models, in one menu.
+/// Which AI, which of its models and how hard it thinks, in one menu.
 struct AIMenu: View {
     @Environment(Studio.self) private var studio
     var body: some View {
         @Bindable var studio = studio
         let model = studio.status.models.first { $0.id == studio.model && !$0.id.isEmpty }?.name
+        let effort = studio.levels.first { $0.id == studio.effort }?.name
         Menu {
             Picker("AI", selection: $studio.assistant) {
                 ForEach(Assistant.allCases) { a in
@@ -131,31 +132,69 @@ struct AIMenu: View {
             }
             .pickerStyle(.inline)
             if studio.status.state == .ready {
-                Picker("Model", selection: $studio.model) { ForEach(studio.status.models) { Text($0.id.isEmpty ? "Default" : $0.name).tag($0.id) } }.pickerStyle(.inline)
+                Section("Model") { ModelChoices() }
+                if !studio.levels.isEmpty { Section("Effort") { EffortChoices() } }
             }
         } label: {
             // Always full-strength ink: a gray label reads as a control that is switched off.
             HStack(spacing: 6) {
                 if let brand = Brand(studio.assistant.name) { Image(nsImage: brand.image(14)).renderingMode(.template) }
-                Text(model ?? studio.assistant.name).fontWeight(.medium)
+                Text([model ?? studio.assistant.name, effort].compactMap(\.self).joined(separator: ", ")).fontWeight(.medium)
             }
             .foregroundStyle(Theme.ink)
         }
         .menuStyle(.button).buttonStyle(.glass).fixedSize()
-        .accessibilityLabel("AI: \(studio.assistant.name), \(model ?? "default model")")
+        .accessibilityLabel("AI: \(studio.assistant.name), \(model ?? "default model"), \(effort ?? "default") effort")
+    }
+}
+
+/// The models of the chosen AI. Many of them go into a menu for each family, such as Opus, with its versions inside.
+private struct ModelChoices: View {
+    @Environment(Studio.self) private var studio
+    var body: some View {
+        let groups = studio.assistant.groups(studio.status.models)
+        Toggle("Default", isOn: Binding { studio.model.isEmpty } set: { _ in studio.model = "" })
+        ForEach(groups, id: \.name) { g in
+            if g.name.isEmpty || g.models.count == 1 { choices(g.models) } else {
+                Menu { choices(g.models) } label: {
+                    Text(g.name)
+                    // The chosen version is inside, so its family names it.
+                    if let on = g.models.first(where: { $0.id == studio.model }) { Text(on.name) }
+                }
+            }
+        }
+    }
+    private func choices(_ models: [Assistant.Model]) -> some View {
+        ForEach(models) { m in Toggle(m.name, isOn: Binding { studio.model == m.id } set: { _ in studio.model = m.id }) }
+    }
+}
+
+private struct EffortChoices: View {
+    @Environment(Studio.self) private var studio
+    var body: some View {
+        Toggle(studio.usualEffort.map { "Default (\($0.name))" } ?? "Default", isOn: Binding { studio.effort.isEmpty } set: { _ in studio.effort = "" })
+        ForEach(studio.levels) { l in Toggle(l.name, isOn: Binding { studio.effort == l.id } set: { _ in studio.effort = l.id }) }
     }
 }
 
 private struct ModelMenu: View {
     @Environment(Studio.self) private var studio
     var body: some View {
-        @Bindable var studio = studio
         let model = studio.status.models.first { $0.id == studio.model && !$0.id.isEmpty }?.name
-        Menu {
-            Picker("Model", selection: $studio.model) { ForEach(studio.status.models) { Text($0.id.isEmpty ? "Default model" : $0.name).tag($0.id) } }.pickerStyle(.inline).labelsHidden()
-        } label: { Text(model ?? "Default model").fontWeight(.medium).foregroundStyle(Theme.ink) }
+        Menu { ModelChoices() } label: { Text(model ?? "Default model").fontWeight(.medium).foregroundStyle(Theme.ink) }
             .menuStyle(.button).buttonStyle(.glass).fixedSize()
             .accessibilityLabel("Model: \(model ?? "default")")
+    }
+}
+
+private struct EffortMenu: View {
+    @Environment(Studio.self) private var studio
+    var body: some View {
+        let level = studio.levels.first { $0.id == studio.effort }?.name
+        Menu { EffortChoices() } label: { Text("\(level ?? "Default") effort").fontWeight(.medium).foregroundStyle(Theme.ink) }
+            .menuStyle(.button).buttonStyle(.glass).fixedSize()
+            .accessibilityLabel("Effort: \(level ?? "default")")
+            .help("Higher effort thinks longer and uses more of your limits")
     }
 }
 

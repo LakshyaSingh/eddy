@@ -42,12 +42,22 @@ final class Studio {
     }
     private var models = UserDefaults.standard.dictionary(forKey: "assistantModels") as? [String: String] ?? [:]
     var model: String {
-        get {
-            let chosen = models[assistant.rawValue] ?? ""
-            return status.models.contains { $0.id == chosen } ? chosen : ""
-        }
+        get { Assistant.current(models[assistant.rawValue] ?? "", in: status.models) }
         set { models[assistant.rawValue] = newValue; UserDefaults.standard.set(models, forKey: "assistantModels") }
     }
+    /// Remembered for each AI. A model that does not know the level uses its own.
+    private var efforts = UserDefaults.standard.dictionary(forKey: "assistantEfforts") as? [String: String] ?? [:]
+    var effort: String {
+        get {
+            let chosen = efforts[assistant.rawValue] ?? ""
+            return levels.contains { $0.id == chosen } ? chosen : ""
+        }
+        set { efforts[assistant.rawValue] = newValue; UserDefaults.standard.set(efforts, forKey: "assistantEfforts") }
+    }
+    private var chosenModel: Assistant.Model? { status.models.first { $0.id == model } }
+    var levels: [EffortLevel] { chosenModel?.efforts ?? [] }
+    /// The level the chosen model uses by itself, if known.
+    var usualEffort: EffortLevel? { levels.first { $0.id == chosenModel?.usual } }
     var status: Assistant.Status { statuses.first { $0.assistant == assistant } ?? .init(assistant: assistant, state: .missing) }
 
     /// Projects whose prompts are never sent.
@@ -197,7 +207,7 @@ final class Studio {
     func start(_ app: AppModel) {
         guard run == nil, job == nil else { return }
         problem = nil
-        let assistant = assistant, model = model
+        let assistant = assistant, model = model, effort = effort
         let id = UUID()
         let new = Task {
             defer { Self.jobs[id] = nil }
@@ -217,7 +227,7 @@ final class Studio {
             let sample = (again + rest.shuffled()).filter { seen.insert($0.lowercased()).inserted }.prefix(64)
             withAnimation(Motion.settle) { run = Run(assistant: assistant, prompts: request.prompts, sample: Array(sample)) }
             do {
-                let answer = try await assistant.ask(request.text, schema: Analysis.schema, model: model)
+                let answer = try await assistant.ask(request.text, schema: Analysis.schema, model: model, effort: effort)
                 try Task.checkCancellation()
                 let found = try request.findings(from: answer, assistant: assistant, model: model)
                 change {

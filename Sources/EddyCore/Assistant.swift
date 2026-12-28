@@ -32,6 +32,10 @@ public enum Assistant: String, CaseIterable, Identifiable, Codable, Sendable {
         /// What the tool calls it. Empty means the tool's own default.
         public let id: String
         public let name: String
+        /// How hard it can be told to think, least to most. Empty for a model without a choice.
+        public var efforts: [EffortLevel] = []
+        /// The level it uses if nobody says otherwise.
+        public var usual: String?
         public static let standard = Model(id: "", name: "Default")
     }
 
@@ -57,7 +61,7 @@ public enum Assistant: String, CaseIterable, Identifiable, Codable, Sendable {
             case .signedOut(let a): "\(a.name) is not signed in. Run “\(a.signIn)” in Terminal, then try again."
             case .needsAPI(let a): "\(a.name) is not signed in with API billing, so nothing was sent."
             case .limit(let a): "\(a.name) has reached its usage limit. Try again later, or choose another AI."
-            case .timeout(let a): "\(a.name) took longer than 15 minutes, so Eddy stopped it. Try a shorter period."
+            case .timeout(let a): "\(a.name) took too long, so Eddy stopped it. Try a lower effort or a faster model."
             case .noAnswer(let a, let why): "\(a.name) did not give a usable answer." + (why.isEmpty ? "" : " It said: \(why)")
             }
         }
@@ -84,16 +88,17 @@ public enum Assistant: String, CaseIterable, Identifiable, Codable, Sendable {
         switch self {
         case .claude:
             s.state = await Self.claudeState(path, home)
-            s.models += [("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")].map { Model(id: $0.0, name: $0.1) }
+            s.models = Self.withDefault(Self.claudeModels(home: home))
         case .codex:
             async let login = ask(["login", "status"])
             async let list = ask(["debug", "models"])
             if await login.contains("Logged in") { s.state = .ready }
-            s.models += Self.codexModels(await list)
+            s.models = Self.withDefault(Self.codexModels(await list))
         case .grok:
-            let list = await ask(["models"])
+            async let hello = try? Command.run(path, ["--no-auto-update", "agent", "--no-leader", "stdio"], input: Self.grokHello, until: "\"modelState\"", home: home, limit: 10)
+            let list = await ask(["models"]), menu = Self.grokMenu(await hello?.out ?? "")
             if !list.isEmpty, !list.localizedCaseInsensitiveContains("not authenticated"), !list.localizedCaseInsensitiveContains("not logged in"), list.contains("Available models") { s.state = .ready }
-            s.models += Self.grokModels(list)
+            s.models = Self.withDefault(Self.grokModels(list).map { m in menu.models.first { $0.id == m.id } ?? m }, current: menu.current)
         }
         return s
     }
@@ -111,28 +116,13 @@ public enum Assistant: String, CaseIterable, Identifiable, Codable, Sendable {
         }
     }
 
-    static func codexModels(_ text: String) -> [Model] {
-        guard let json = PromptText.json(in: text), let d = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return [] }
-        return (d["models"] as? [[String: Any]] ?? []).filter { $0["visibility"] as? String == "list" }
-            .compactMap { m in (m["slug"] as? String).map { Model(id: $0, name: m["display_name"] as? String ?? $0) } }
-    }
-
-    /// Lines such as `  * grok-4.7 (default)`.
-    static func grokModels(_ text: String) -> [Model] {
-        guard let start = text.range(of: "Available models:") else { return [] }
-        return text[start.upperBound...].split(separator: "\n").compactMap { line in
-            let l = line.trimmingCharacters(in: .whitespaces)
-            guard l.hasPrefix("*") || l.hasPrefix("-"), let id = l.dropFirst().split(separator: " ").first.map(String.init), id != "default" else { return nil }
-            return Model(id: id, name: Pricing.displayName(id))
-        }
-    }
-
     // MARK: Asking
 
     /// The tools are used as plain text models: every ability to run commands, change files or browse is turned off, and
     /// they start in an empty folder.
-    func arguments(model: String, schema: String, schemaFile: String, answerFile: String, folder: String, session: String) -> [String] {
-        let pick = model.isEmpty ? [] : ["--model", model]
+    func arguments(model: String, effort: String = "", schema: String, schemaFile: String, answerFile: String, folder: String, session: String) -> [String] {
+        let level = effort.isEmpty ? [] : self == .codex ? ["-c", "model_reasoning_effort=\"\(effort)\""] : ["--effort", effort]
+        let pick = (model.isEmpty ? [] : ["--model", model]) + level
         switch self {
         case .claude:
             return ["-p", "--output-format", "json", "--json-schema", schema, "--tools", "", "--safe-mode", "--no-session-persistence"] + pick
@@ -149,7 +139,7 @@ public enum Assistant: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 
     /// Sends one request and returns the JSON object that answers it.
-    public func ask(_ prompt: String, schema: Schema, model: String = "", home: String = NSHomeDirectory(), support: URL = LogScanner.supportFolder) async throws -> Data {
+    public func ask(_ prompt: String, schema: Schema, model: String = "", effort: String = "", home: String = NSHomeDirectory(), support: URL = LogScanner.supportFolder) async throws -> Data {
         guard let path = find(home: home) else { throw Problem.missing(self) }
         // The sign-in may have changed since Eddy last looked.
         if self == .claude {
@@ -175,8 +165,8 @@ public enum Assistant: String, CaseIterable, Identifiable, Codable, Sendable {
         let session = UUID().uuidString.lowercased()
         let r: Command.Result
         do {
-            r = try await Command.run(path, arguments(model: model, schema: text, schemaFile: schemaFile.path, answerFile: answerFile.path, folder: inside.path, session: session),
-                                      input: prompt, home: home, folder: inside, limit: 900)
+            r = try await Command.run(path, arguments(model: model, effort: effort, schema: text, schemaFile: schemaFile.path, answerFile: answerFile.path, folder: inside.path, session: session),
+                                      input: prompt, home: home, folder: inside, limit: ["xhigh", "max", "ultra"].contains(effort) ? 1800 : 900)
         } catch {
             await forget(session, path, home)
             if case Command.Failure.timeout = error { throw Problem.timeout(self) }

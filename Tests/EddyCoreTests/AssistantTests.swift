@@ -341,3 +341,44 @@ private let answer = #"{"report":\#(report),"skills":[{"name":"Ship It","title":
     try shelf.save(to: at)
     #expect(try Shelf.load(from: at).skills == [s])
 }
+
+@Test func readsVersionsAndEffortLevels() async throws {
+    // Claude Code's own list: each version with its levels, and nothing that is switched off.
+    let home = try fake("claude", "echo '{\"loggedIn\":true,\"authMethod\":\"api_key\"}'"), at = home.appending(path: ".claude/cache/model-catalog")
+    try FileManager.default.createDirectory(at: at, withIntermediateDirectories: true)
+    func model(_ id: String, _ name: String, _ more: String) -> String { #"{"id":"\#(id)","name":"\#(name)"\#(more)}"# }
+    let list = [model("claude-opus-5-6", "Opus 5.6", #","thinking":{"effort_options":[{"id":"low","name":"Low"},{"id":"xhigh","name":"Extra"}]},"runtime":{"effort_levels":["low","xhigh"],"default_effort":"low"}"#),
+                model("claude-opus-4-6", "Opus 4.6", #","runtime":{"effort_levels":["low","max"],"default_effort":"low"}"#),
+                model("claude-haiku-4-5", "Haiku 4.5", ""), model("claude-sonnet-4-6", "Sonnet 4.6", #","disabled":true"#)].joined(separator: ",")
+    try Data(#"{"fetchedAt":1,"catalog":{"surface":"cc","config":{"models":[\#(list)]}}}"#.utf8).write(to: at.appending(path: "a.json"))
+    // Newer, but without names, or for another app.
+    try Data(#"{"fetchedAt":3,"catalog":{"surface":"cc","config":{"models":[{"id":"claude-opus-5-6"}]}}}"#.utf8).write(to: at.appending(path: "b.json"))
+    try Data(#"{"fetchedAt":4,"catalog":{"surface":"chat","config":{"models":[\#(model("claude-x", "X", ""))]}}}"#.utf8).write(to: at.appending(path: "c.json"))
+    let s = await Assistant.claude.status(home: home.path)
+    #expect(s.models.map(\.name) == ["Default", "Opus 5.6", "Opus 4.6", "Haiku 4.5"])
+    #expect(s.models[1].efforts.map(\.name) == ["Low", "Extra"] && s.models[1].usual == "low" && s.models[3].efforts.isEmpty)
+    // The default takes only what every version knows.
+    #expect(s.models[0].efforts.map(\.id) == ["low"])
+    #expect(Assistant.current("opus", in: s.models) == "claude-opus-5-6" && Assistant.current("gone", in: s.models) == "")
+    // Without that list there is still one to choose from.
+    let known = Assistant.claudeModels(home: try folder().path)
+    #expect(Assistant.claude.groups(known).map(\.name) == ["Opus", "Sonnet", "Haiku", "Fable"])
+
+    let codex = Assistant.codexModels(#"{"models":[{"slug":"gpt-9","display_name":"GPT-9","visibility":"list","default_reasoning_level":"medium","supported_reasoning_levels":[{"effort":"medium"},{"effort":"xhigh"}]}]}"#)
+    #expect(codex.first?.efforts.map(\.name) == ["Medium", "Extra High"] && Assistant.codex.groups(codex).map(\.name) == [""])
+
+    let menu = #"{"id":1,"result":{"_meta":{"modelState":{"currentModelId":"grok-4.7","availableModels":[{"modelId":"grok-4.7","_meta":{"reasoningEfforts":[{"id":"deep","label":"Deep","default":true}]}}]}}}}"#
+    let grok = try fake("grok", "for a in \"$@\"; do [[ $a == stdio ]] && { read -r x; echo '\(menu)'; cat > /dev/null; exit 0; }; done; echo 'Available models:'; echo '  * grok-4.7 (default)'; echo '  - composer-2.5'")
+    let g = await Assistant.grok.status(home: grok.path)
+    #expect(g.models.map(\.id) == ["", "grok-4.7", "composer-2.5"] && g.models[0].usual == "deep" && g.models[1].efforts.map(\.name) == ["Deep"] && g.models[2].efforts.isEmpty)
+}
+
+@Test func passesTheEffort() {
+    func arguments(_ a: Assistant, _ effort: String) -> [String] { a.arguments(model: "m", effort: effort, schema: "{}", schemaFile: "", answerFile: "", folder: "", session: "") }
+    for a in [Assistant.claude, .grok] {
+        let with = arguments(a, "high")
+        #expect(with.firstIndex(of: "--effort").map { with[$0 + 1] } == "high")
+    }
+    #expect(arguments(.codex, "high").contains("model_reasoning_effort=\"high\"") && arguments(.codex, "high").last == "-")
+    #expect(!arguments(.claude, "").contains("--effort") && !arguments(.codex, "").contains("-c"))
+}
