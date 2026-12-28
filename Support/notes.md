@@ -1,3 +1,3 @@
-## Eddy 2.10.10
+## Eddy 2.10.11
 
-**One graph, four numbers.** Inference, tokens, turns and messages rise and fall together, so the Overview now has one graph, of what it cost. Point at a day and all four numbers are about that day.
+**Room for the comma.** A big amount on the Overview, like $1,234, no longer crowds the line below it.

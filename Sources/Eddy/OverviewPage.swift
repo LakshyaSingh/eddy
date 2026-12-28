@@ -69,7 +69,9 @@ private struct HeroNumber: View {
             Ticker(s.totals.cost, .money, countsUp: true)
                 .font(.system(size: 96, weight: .bold)).tracking(-4)
                 .foregroundStyle(Theme.ink)
-                .padding(.vertical, -8)
+                .padding(.top, -8)
+                // Closer than this, the comma in $1,234 nearly touches the line below.
+                .padding(.bottom, -2)
             Text("\(Format.count(s.totals.tokens.total)) tokens, \(Format.plural(s.sessionCount, "session")), \(Format.plural(s.projects.count, "project"))")
                 .font(.system(size: 17)).foregroundStyle(Theme.quiet)
         }
