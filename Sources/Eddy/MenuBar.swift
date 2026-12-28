@@ -292,7 +292,8 @@ struct MenuPanel: View {
     }
 
     private func row(_ r: LimitReading, _ l: Limit, _ now: Date) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
+        let short = LimitLook.brief(l, asOf: r.asOf, now: now)
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 Logo(r.agent.name, size: 12, color: LimitLook.color(r.agent))
                 Text("\(r.agent.name), \(l.name.prefix(1).lowercased() + l.name.dropFirst())").lineLimit(1)
@@ -301,8 +302,15 @@ struct MenuPanel: View {
             }
             .font(.system(size: 13)).foregroundStyle(Theme.ink)
             LimitBar(limit: l, agent: r.agent, forecast: Forecast(l, asOf: r.asOf, now: now), height: 5)
-            Text(LimitLook.outlook(l, asOf: r.asOf, now: now)).font(.system(size: 12)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Text(short.pace).foregroundStyle(short.short ? Theme.ink : Theme.quiet)
+                Spacer(minLength: 0)
+                Text(short.reset).foregroundStyle(Theme.quiet)
+            }
+            .font(.system(size: 12)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.85)
         }
+        .contentShape(.rect)
+        .help(LimitLook.outlook(l, asOf: r.asOf, now: now))
         .accessibilityElement(children: .combine)
     }
 
@@ -449,6 +457,19 @@ private struct RecentRow: View {
 }
 
 extension LimitLook {
+    /// The same in a few words, for one line: what the pace means and when it resets. `short` if it does not last until then.
+    static func brief(_ limit: Limit, asOf: Date, now: Date) -> (pace: String, reset: String, short: Bool) {
+        guard let resets = limit.resets else { return ("Ready to use", "", false) }
+        let end = "Resets in \(left(until: resets, from: now))"
+        switch Forecast(limit, asOf: asOf, now: now)?.outcome {
+        case .out: return ("All used", end, true)
+        case .lasts(let share): return ("Should last, \(percent(max(0, 1 - share))) to spare", end, false)
+        case .runsOut(let date): return (now.distance(to: date) < 600 ? "Runs out any minute" : "Runs out in \(left(until: date, from: now))", end, true)
+        case .early: return ("Too early to tell", end, false)
+        case nil: return (end, "", false)
+        }
+    }
+
     /// What the pace so far means for a limit, in one sentence.
     static func outlook(_ limit: Limit, asOf: Date, now: Date) -> String {
         guard let resets = limit.resets else { return "Ready to use" }
@@ -473,7 +494,7 @@ struct LimitBar: View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.track)
-                if limit.used > 0 { Capsule().fill(limit.used >= 0.9 ? LimitLook.high : LimitLook.color(agent)).frame(width: max(height, g.size.width * limit.used)).grow() }
+                if limit.used > 0 { Capsule().fill(limit.used >= 0.9 ? LimitLook.high : LimitLook.color(agent)).frame(width: max(height + 6, g.size.width * limit.used)).grow() }
                 if let forecast, limit.used < 1 {
                     Capsule().fill(Theme.ink).frame(width: 2.5, height: height + 6)
                         .overlay { Capsule().stroke(Theme.card, lineWidth: 1) }
@@ -481,7 +502,6 @@ struct LimitBar: View {
                         .help("Where an even pace would be by now: \(LimitLook.percent(forecast.even))")
                 }
             }
-            .frame(height: height).frame(maxHeight: .infinity)
         }
         .frame(height: height + 6)
         .accessibilityHidden(true)
