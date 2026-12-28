@@ -1,3 +1,3 @@
-## Eddy 2.10.11
+## Eddy 2.10.12
 
-**Room for the comma.** A big amount on the Overview, like $1,234, no longer crowds the line below it.
+**A smaller app.** Eddy no longer carries leftovers from the Mac it was built on. Nothing else changed.

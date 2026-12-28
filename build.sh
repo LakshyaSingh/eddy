@@ -31,6 +31,8 @@ widget="$app/Contents/PlugIns/EddyWidget.appex"
 widget_built="$widget"
 cp Support/Widget-Info.plist "$widget/Contents/Info.plist"
 cp "$bin/EddyWidget" "$widget/Contents/MacOS/EddyWidget"
+# Debugging notes hold the paths of this Mac's folders, and nobody who uses the app needs them.
+strip -S "$app/Contents/MacOS/Eddy" "$widget/Contents/MacOS/EddyWidget"
 "${sign[@]}" --entitlements Support/Widget.entitlements "$widget"
 "${sign[@]}" "$app"
 echo "Built $app"

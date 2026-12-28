@@ -22,6 +22,7 @@ ditto build.noindex/Eddy.app $stage/Eddy.app
 plutil -insert EddyDownload -bool true $stage/Eddy.app/Contents/Info.plist
 "${sign[@]}" $stage/Eddy.app
 codesign --verify --deep --strict $stage/Eddy.app
+if grep -rqaiF "$HOME" $stage; then echo "The app contains a path from your home folder, so nothing was packed." >&2; exit 1; fi
 ln -s /Applications $stage/Applications
 # Where the icons sit in the window. Finder wrote this file once for a disk of the same name.
 cp Support/DMG/background.tiff $stage/.background/
