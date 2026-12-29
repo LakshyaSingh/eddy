@@ -181,7 +181,7 @@ private struct AgentRow: View {
             HStack(spacing: 7) {
                 HStack(spacing: 7) {
                     Group {
-                        if let agent { Logo(agent.name, size: 14, color: LimitLook.color(agent)) } else { LiveIcon("square.grid.2x2.fill", .quarter, plays: plays, size: 11).font(.system(size: 11)).foregroundStyle(.secondary) }
+                        if let agent { Logo(agent.name, size: 14, color: Theme.agent(agent)) } else { LiveIcon("square.grid.2x2.fill", .quarter, plays: plays, size: 11).font(.system(size: 11)).foregroundStyle(.secondary) }
                     }
                     .frame(width: 16)
                     Text(agent?.name ?? "All agents").lineLimit(1)

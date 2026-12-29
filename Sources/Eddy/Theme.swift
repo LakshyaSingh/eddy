@@ -46,6 +46,8 @@ enum Theme {
     static let ink = dynamic(0x1D1D1F, 0xF5F5F7)
     static let quiet = dynamic(0x5F5F65, 0xA6A6AC)
     static let track = Color.primary.opacity(0.08)
+    /// An agent's color in a bar or a dot. Codex takes the ink: on glass, macOS draws a shape in the primary color as dim gray.
+    static func agent(_ agent: Agent) -> Color { agent == .codex ? ink : LimitLook.color(agent) }
     static let hairline = Color.primary.opacity(0.09)
 
     /// One hue, light to dark (dark to light in dark mode). Level 0 is "nothing".

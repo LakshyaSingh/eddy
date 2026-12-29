@@ -295,7 +295,7 @@ struct MenuPanel: View {
         let short = LimitLook.brief(l, asOf: r.asOf, now: now)
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Logo(r.agent.name, size: 12, color: LimitLook.color(r.agent))
+                Logo(r.agent.name, size: 12, color: Theme.agent(r.agent))
                 Text("\(r.agent.name), \(l.name.prefix(1).lowercased() + l.name.dropFirst())").lineLimit(1)
                 Spacer(minLength: 8)
                 Text(LimitLook.percent(l.used)).monospacedDigit().fontWeight(.semibold)
@@ -494,7 +494,7 @@ struct LimitBar: View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Theme.track)
-                if limit.used > 0 { Capsule().fill(limit.used >= 0.9 ? LimitLook.high : LimitLook.color(agent)).frame(width: max(height + 6, g.size.width * limit.used)).grow() }
+                if limit.used > 0 { Capsule().fill(limit.used >= 0.9 ? LimitLook.high : Theme.agent(agent)).frame(width: max(height + 6, g.size.width * limit.used)).grow() }
                 if let forecast, limit.used < 1 {
                     Capsule().fill(Theme.ink).frame(width: 2.5, height: height + 6)
                         .overlay { Capsule().stroke(Theme.card, lineWidth: 1) }
