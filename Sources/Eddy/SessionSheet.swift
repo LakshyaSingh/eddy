@@ -38,9 +38,9 @@ struct SessionSheet: View {
                 Theme.hairline.frame(width: 1)
                 Group {
                     if let i = story.turns.firstIndex(where: { $0.id == chosen }) {
-                        Message(story: story, index: i, total: whole.totals, logged: logged(whole)) { choose($0) }.id(chosen)
+                        Message(story: story, index: i, agent: session?.agent.name ?? "The agent", total: whole.totals, logged: logged(whole)) { choose($0) }.id(chosen)
                     } else {
-                        Overview(session: whole, story: story, logged: logged(whole), obstacle: obstacle)
+                        Overview(session: whole, story: story, agent: session?.agent.name ?? "The agent", logged: logged(whole), obstacle: obstacle)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -62,7 +62,7 @@ struct SessionSheet: View {
         let entries = app.library.entries.filter { $0.session == id }
         whole = Analytics.sessions(entries).first
         obstacle = app.library.sessions[id].map(\.obstacle) ?? "This session is not on record."
-        story = SessionStory(prompts: studio.prompts(in: id), entries: entries)
+        story = SessionStory(prompts: studio.prompts(in: id), entries: entries, summaries: studio.summaries[id] ?? [])
         days = Dictionary(grouping: story.turns) { Calendar.current.startOfDay(for: $0.prompt.time) }
             .map { Day(id: $0.key, turns: $0.value, cost: $0.value.reduce(0) { $0 + $1.cost }) }.sorted { $0.id < $1.id }
     }
@@ -186,31 +186,44 @@ private struct Stat: View {
 
 /// Every request sends the conversation so far, so this is what makes a long session dear.
 private struct Carried: View {
-    let sizes: [Double]
+    let story: SessionStory, agent: String
     /// The requests of one message, to stand out from the rest.
     var span: Range<Int>?
     var body: some View {
-        if sizes.count > 5, let most = sizes.max(), span?.isEmpty != true {
-            let bars = min(70, sizes.count)
-            let part = span.map { sizes[$0] } ?? sizes[...]
+        let sizes = story.carried, part = span.map { sizes[$0] } ?? sizes[...]
+        if sizes.count > 5, let least = part.min(), let most = part.max() {
+            let bars = min(70, sizes.count), low = Format.count(least), high = Format.count(most)
+            // The bar that shows a request, or the next one shown.
+            let bar = { (i: Int) in min(bars - 1, (i * bars + sizes.count - 1) / sizes.count) }
             // At least one bar, however short the message was.
-            let bright = span.map { s in min(bars - 1, s.lowerBound * bars / sizes.count)..<max(s.lowerBound * bars / sizes.count + 1, min(bars, (s.upperBound * bars + sizes.count - 1) / sizes.count)) }
+            let bright = span.map { s in
+                let from = bar(s.lowerBound), to = (s.upperBound * bars + sizes.count - 1) / sizes.count
+                return from < to ? from..<to : s.lowerBound * bars / sizes.count..<s.lowerBound * bars / sizes.count + 1
+            }
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("How much it carried").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.ink)
                     Spacer()
-                    Text("\(Format.count(part.first ?? 0)) to \(Format.count(span == nil ? most : part.last ?? 0)) tokens").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.quiet)
+                    Text(low == high ? "\(low) tokens" : "\(low) to \(high) tokens").font(.system(size: 13)).monospacedDigit().foregroundStyle(Theme.quiet)
                 }
-                MiniBars(values: (0..<bars).map { sizes[$0 * sizes.count / bars] }, bright: bright).frame(height: 60)
-                Text(span == nil ? "Every request sends the conversation so far, so a longer one costs more with each message." : "The bright part is this message. The longer the conversation, the more each request sends along.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+                MiniBars(values: (0..<bars).map { sizes[$0 * sizes.count / bars] }, bright: bright, marks: Set(story.summarized.map(bar))).frame(height: 72)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(span == nil ? "Every request sends the conversation so far, so it costs more the longer it gets." : "The bright part is this message. Every request sends the conversation so far.")
+                    if !story.summarized.isEmpty {
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Circle().fill(Theme.ink).frame(width: 5, height: 5).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }.accessibilityHidden(true)
+                            Text("\(agent) replaced the older part with a summary to make room.")
+                        }
+                    }
+                }
+                .font(.system(size: 12)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 }
 
 private struct Message: View {
-    let story: SessionStory, index: Int, total: Totals, logged: Bool
+    let story: SessionStory, index: Int, agent: String, total: Totals, logged: Bool
     let choose: (String?) -> Void
     var body: some View {
         let turn = story.turns[index]
@@ -233,7 +246,7 @@ private struct Message: View {
                     .scrollIndicatorsFlash(onAppear: true)
             }
             .layoutPriority(1)
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 28) {
                 if turn.requests > 0 {
                     HStack(alignment: .top, spacing: 0) {
                         if logged { Stat(Format.money(turn.cost), "\(Format.percent(turn.cost / max(total.cost, .leastNonzeroMagnitude))) of the session") }
@@ -243,10 +256,10 @@ private struct Message: View {
                 } else {
                     Text("No answer on record for this one.").font(.system(size: 13)).foregroundStyle(Theme.quiet)
                 }
-                Spacer(minLength: 0)
-                Carried(sizes: story.carried, span: turn.span)
+                Carried(story: story, agent: agent, span: turn.span)
             }
             .padding(24)
+            Spacer(minLength: 0)
         }
     }
 
@@ -265,7 +278,7 @@ private struct Message: View {
 
 private struct Overview: View {
     @Environment(AppModel.self) private var app
-    let session: SessionSummary, story: SessionStory, logged: Bool, obstacle: String?
+    let session: SessionSummary, story: SessionStory, agent: String, logged: Bool, obstacle: String?
     var body: some View {
         let part = Analytics.totals(app.snapshot.entries.lazy.filter { $0.session == session.id })
         ScrollView {
@@ -281,7 +294,7 @@ private struct Overview: View {
                     if story.work > 0 { Stat(Format.span(story.work), "at work") }
                     Stat(Format.count(session.totals.tokens.total), "tokens")
                 }
-                Carried(sizes: story.carried)
+                Carried(story: story, agent: agent)
                 if !session.models.isEmpty { models }
             }
             .padding(24)

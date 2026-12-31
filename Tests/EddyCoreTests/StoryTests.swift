@@ -23,6 +23,31 @@ import Testing
         #expect(story.work == 300)
     }
 
+    @Test func summariesMarkTheNextRequest() {
+        let entries = [ran(1, 1, size: 300), ran(5, 1, size: 90, helper: true), ran(6, 1, size: 150), ran(7, 1, size: 200), ran(9, 1, size: 100)]
+        let story = SessionStory(prompts: [], entries: entries, summaries: [at(0), at(4), at(8), at(8.5), at(20)])
+        // Not before the first request, not on a helper's, and two in a row are one drop.
+        #expect(story.carried == [300, 150, 200, 100] && story.summarized == [1, 3])
+    }
+
+    @Test func summariesComeFromTheLogs() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "eddy-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        func write(_ path: String, _ lines: [String]) throws {
+            let url = home.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try (lines.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+        }
+        let boundary = #"{"type":"system","subtype":"compact_boundary","isSidechain":false,"uuid":"b1","timestamp":"2026-09-20T10:00:00.000Z"}"#
+        try write(".claude/projects/p/one.jsonl", [boundary, #"{"type":"user","uuid":"u","timestamp":"2026-09-20T10:01:00.000Z","message":{"role":"user","content":"what is \"subtype\":\"compact_boundary\""}}"#])
+        // A resumed session repeats the rows of the first one.
+        try write(".claude/projects/p/two.jsonl", [boundary])
+        try write(".codex/sessions/2026/x.jsonl", [#"{"timestamp":"2026-09-20T09:00:00.000Z","type":"session_meta","payload":{"id":"c"}}"#,
+            #"{"timestamp":"2026-09-20T11:00:00.000Z","type":"compacted","payload":{"message":""}}"#])
+        let got = await PromptStore(home: home.path).read().summaries
+        #expect(got.mapValues(\.count) == ["claudeone": 1, "codexc": 1])
+    }
+
     @Test func emptySessions() {
         #expect(SessionStory(prompts: [], entries: []).turns.isEmpty)
         #expect(SessionStory(prompts: [], entries: [ran(1, 2)]).before == 2)

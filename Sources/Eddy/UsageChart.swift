@@ -510,20 +510,24 @@ struct MiniBars: View {
     let values: [Double]
     /// The bars to stand out from the rest. Without it all do.
     var bright: Range<Int>?
+    /// The bars with a dot above them.
+    var marks: Set<Int> = []
     var body: some View {
         Canvas { ctx, size in
             guard let top = values.max(), top > 0 else { return }
             let step = size.width / CGFloat(values.count), w = max(1, step * 0.66)
-            var bars = Path(), faint = Path(), empty = Path()
+            var bars = Path(), faint = Path(), empty = Path(), dots = Path()
             for (i, v) in values.enumerated() {
                 let h = v > 0 ? max(2, size.height * v / top) : 1
                 let r = CGRect(x: CGFloat(i) * step + (step - w) / 2, y: size.height - h, width: w, height: h)
+                if marks.contains(i) { dots.addEllipse(in: CGRect(x: r.midX - 2.5, y: max(0, r.minY - 9), width: 5, height: 5)) }
                 let corner = CGSize(width: min(1.5, w / 3), height: min(1.5, w / 3))
                 if v <= 0 { empty.addRect(r) } else if bright?.contains(i) ?? true { bars.addRoundedRect(in: r, cornerSize: corner) } else { faint.addRoundedRect(in: r, cornerSize: corner) }
             }
             ctx.fill(faint, with: .color(Theme.accent.opacity(0.35)))
             ctx.fill(empty, with: .color(Theme.track))
             ctx.fill(bars, with: .color(Theme.accent))
+            ctx.fill(dots, with: .color(Theme.ink))
         }
         .accessibilityHidden(true)
     }

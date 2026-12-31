@@ -1,5 +1,5 @@
-## Eddy 2.11
+## Eddy 2.11.1
 
-**A new session window.** Open a session to see your messages on the left and the chosen one on the right, with what it cost, how long the agent worked on it and how much of the conversation it sent along.
+**A clearer graph in the session window.** When a conversation gets too long, the agent replaces its older part with a summary, and the graph drops. A dot now marks each of those places, and the label shows the smallest and largest size.
 
-**Continue in Terminal.** One button opens the conversation again, right where you left it. If that is no longer possible, Eddy tells you why. The command to copy is still there, under •••.
+**Also fixed:** the empty space above the graph is gone, only the bars of the chosen message light up, and a long message fades out where there is more to scroll.

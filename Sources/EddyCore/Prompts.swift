@@ -25,14 +25,16 @@ public actor PromptStore {
         var size = 0, modified = 0.0, offset = 0
         var prompts: [Prompt] = []
         var uses: [(id: String, use: SkillUse)] = []
+        var summaries: [(id: String, session: String, time: Date)] = []
     }
     private let home: String
     private var files: [String: File] = [:]
 
     public init(home: String = NSHomeDirectory()) { self.home = home }
 
-    /// Only files that changed since the last call are read again.
-    public func read() async -> (prompts: [Prompt], uses: [SkillUse]) {
+    /// Only files that changed since the last call are read again. The summaries are the times at which an agent replaced
+    /// the older part of a session with a summary to make room, for each session.
+    public func read() async -> (prompts: [Prompt], uses: [SkillUse], summaries: [String: [Date]]) {
         var jobs: [(agent: Agent, url: URL, file: File)] = []
         for (agent, url) in logs() {
             guard let v = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]), let size = v.fileSize, size > 0 else { continue }
@@ -55,7 +57,8 @@ public actor PromptStore {
         let all = files.sorted { $0.key < $1.key }.map(\.value)
         let prompts = all.flatMap(\.prompts).sorted { $0.time < $1.time }.filter { seen.insert($0.id).inserted }
         let uses = all.flatMap(\.uses).filter { seen.insert($0.id).inserted }.map(\.use)
-        return (prompts, uses)
+        let summaries = Dictionary(grouping: all.flatMap(\.summaries).filter { seen.insert($0.id).inserted }, by: \.session).mapValues { $0.map(\.time).sorted() }
+        return (prompts, uses, summaries)
     }
 
     private func logs() -> [(Agent, URL)] {
@@ -78,6 +81,7 @@ public actor PromptStore {
             guard let text = PromptText.clean(raw), !Analysis.markers.contains(where: text.hasPrefix) else { return }
             f.prompts.append(Prompt(id: id, time: Date(timeIntervalSince1970: time), agent: agent, session: agent.rawValue + session, text: text))
         }
+        func summary(_ id: String, _ time: Double) { f.summaries.append((id, agent.rawValue + session, Date(timeIntervalSince1970: time))) }
         switch agent {
         case .claude:
             f.offset = Lines.forEach(in: data, from: f.offset) { line in
@@ -101,6 +105,10 @@ public actor PromptStore {
                           (a["origin"] as? [String: Any])?["kind"] as? String == "human", let time = parseTime(d["timestamp"] as? String),
                           let id = a["source_uuid"] as? String ?? d["uuid"] as? String, let text = a["prompt"] as? String else { return }
                     add(id, time, text)
+                } else if line.contains("\"subtype\":\"compact_boundary\"") {
+                    guard let d = line.json, d["subtype"] as? String == "compact_boundary", d["isSidechain"] as? Bool != true,
+                          let id = d["uuid"] as? String, let time = parseTime(d["timestamp"] as? String) else { return }
+                    summary(id, time)
                 }
             }
         case .codex:
@@ -110,7 +118,8 @@ public actor PromptStore {
             }
             var native = true, n = 0, named = false, replay = CodexReader.Replay()
             _ = Lines.forEach(in: data) { line in
-                guard line.contains("\"session_meta\"") || line.contains("\"task_started\"") || line.contains("\"role\":\"user\""),
+                guard line.contains("\"session_meta\"") || line.contains("\"task_started\"") || line.contains("\"role\":\"user\"")
+                    || line.contains("\"context_compacted\"") || line.contains("\"type\":\"compacted\""),
                       let d = line.json, let p = d["payload"] as? [String: Any] else { return }
                 switch (d["type"] as? String, p["type"] as? String) {
                 case ("session_meta", _):
@@ -127,6 +136,9 @@ public actor PromptStore {
                         n += 1
                         add("codex-\(session)-\(n)", time, text)
                     }
+                case ("compacted", _), ("event_msg", "context_compacted"):
+                    guard native, let time = parseTime(d["timestamp"] as? String), !replay.covers(time) else { return }
+                    summary("codex-\(session)-\(time)", time)
                 default: break
                 }
             }

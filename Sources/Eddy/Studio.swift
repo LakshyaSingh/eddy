@@ -131,6 +131,7 @@ final class Studio {
         guard app.library.scanned > read else { return }
         let scanned = app.library.scanned, got = await store.read()
         all = got.prompts
+        summaries = got.summaries
         places = app.library.sessions.mapValues(\.project)
         projects = Set(all.map { app.project($0) }).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         read = scanned
@@ -153,6 +154,8 @@ final class Studio {
     func loadPrompts(_ app: AppModel) async { await readPrompts(app); if !promptsRead { promptsRead = true } }
     private(set) var promptsRead = false
 
+    /// When agents replaced the older part of a session with a summary, for each session.
+    private(set) var summaries: [String: [Date]] = [:]
     func prompts(in session: String) -> [Prompt] { all.filter { $0.session == session } }
 
     /// The sessions in which you typed this, each with the words around the latest place.

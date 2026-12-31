@@ -20,6 +20,8 @@ public struct SessionStory: Sendable {
     public private(set) var before = 0.0
     /// The context of each request, first to last. Subagents have their own and are left out.
     public private(set) var carried: [Double] = []
+    /// The places in `carried` of the first request after the agent put a summary in place of the older part.
+    public private(set) var summarized: [Int] = []
     public var work: TimeInterval { turns.reduce(0) { $0 + $1.work } }
 
     /// The logs do not say when an agent waits for you, so a longer silence than this does not count as work.
@@ -27,9 +29,10 @@ public struct SessionStory: Sendable {
 
     public init() {}
 
-    /// - Parameters: both sorted by time, and both from this session only.
-    public init(prompts: [Prompt], entries: [Entry]) {
+    /// - Parameters: all sorted by time, and from this session only.
+    public init(prompts: [Prompt], entries: [Entry], summaries: [Date] = []) {
         turns = prompts.map { SessionTurn(prompt: $0, kind: Habits.kind(of: $0.text)) }
+        var waiting = summaries[...]
         var at = -1, last = Date.distantPast
         func begin(until time: Date) {
             while at + 1 < turns.count, turns[at + 1].prompt.time <= time {
@@ -41,7 +44,12 @@ public struct SessionStory: Sendable {
         for e in entries where !e.model.isEmpty {
             begin(until: e.time)
             let counts = !e.isSubagent && e.tokens.prompt > 0
-            if counts { carried.append(Double(e.tokens.prompt)) }
+            if counts {
+                let done = waiting.prefix { $0 <= e.time }.count
+                waiting = waiting.dropFirst(done)
+                if done > 0, !carried.isEmpty { summarized.append(carried.count) }
+                carried.append(Double(e.tokens.prompt))
+            }
             guard at >= 0 else { before += e.cost; continue }
             turns[at].cost += e.cost
             turns[at].requests += 1
