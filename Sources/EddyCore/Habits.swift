@@ -51,6 +51,7 @@ public struct Habits: Sendable {
             .contains { line.contains(" \($0) ") }
     }
 
+    public static func kind(of text: String) -> PromptGroup.Kind { kind(text, words(text)) }
     static func kind(_ text: String, _ w: [String]) -> PromptGroup.Kind {
         if w.count <= 14, w.contains(where: ship.contains) { return .ship }
         if w.count <= 6, let first = w.first, agree.contains(first) { return .goAhead }

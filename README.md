@@ -38,7 +38,7 @@ Today's spend, this month's pace, your limits and your last sessions, one click 
 
 ### Find that session again
 
-Search every session by title, project or anything you typed. See what it cost, then copy the command that picks it up where you left off.
+Search every session by title, project or anything you typed. See what each message cost, then continue in Terminal right where you left off.
 
 ![Sessions: every session with its project, model, turns and cost](docs/sessions.jpg)
 

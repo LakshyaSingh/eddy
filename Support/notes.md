@@ -1,3 +1,5 @@
-## Eddy 2.10.13
+## Eddy 2.11
 
-**A clear Codex bar.** In the menu bar panel, the bar and dot for Codex were drawn in a dim gray, as if they were switched off. They now stand out like the others, and so does the Codex dot in the sidebar.
+**A new session window.** Open a session to see your messages on the left and the chosen one on the right, with what it cost, how long the agent worked on it and how much of the conversation it sent along.
+
+**Continue in Terminal.** One button opens the conversation again, right where you left it. If that is no longer possible, Eddy tells you why. The command to copy is still there, under •••.

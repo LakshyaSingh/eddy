@@ -38,6 +38,11 @@ public enum Format {
         return n.formatted(.number.precision(.fractionLength(n < 9.995 ? 2 : n < 99.95 ? 1 : 0))) + suffix
     }
     public static func count(_ v: Int) -> String { count(Double(v)) }
+    /// "51 min" under an hour, "2h 13m" above.
+    public static func span(_ v: TimeInterval) -> String {
+        let minutes = Int((v / 60).rounded())
+        return minutes < 1 ? "<1 min" : minutes < 60 ? "\(minutes) min" : "\(minutes / 60)h \(minutes % 60)m"
+    }
     public static func percent(_ v: Double) -> String {
         v > 0 && v < 0.01 ? "<1%" : v.formatted(.percent.precision(.fractionLength(0)))
     }

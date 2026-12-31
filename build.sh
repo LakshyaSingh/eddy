@@ -72,5 +72,13 @@ if [[ "${1:-}" == "--install" ]]; then
     "$register" -u "$PWD/$app" 2>/dev/null || true
     "$register" -f -R /Applications/Eddy.app
     pluginkit -a /Applications/Eddy.app/Contents/PlugIns/EddyWidget.appex
+    # The background helper, if it is on, is still the old one, and macOS does not always start the new one after it ends.
+    job="$HOME/Library/LaunchAgents/$id.watch.plist"
+    if [[ -f $job ]]; then
+        launchctl bootout "gui/$UID/$id.watch" 2>/dev/null || true
+        # It can take a moment until the old one has ended.
+        for try in {1..10}; do launchctl bootstrap "gui/$UID" "$job" 2>/dev/null && break; sleep 0.5; done
+        launchctl print "gui/$UID/$id.watch" > /dev/null 2>&1 || echo "The background helper did not start. Turn it off and on again in Eddy." >&2
+    fi
     echo "Installed /Applications/Eddy.app"
 fi
